@@ -8,19 +8,22 @@ import com.niki914.zafiro.api.screen.OpenKind
 import com.niki914.zafiro.api.screen.OpenResult
 import com.niki914.zafiro.api.screen.PhoneScreenId
 import com.niki914.zafiro.api.screen.Screen
-import com.niki914.zafiro.api.screen.ScreenAction
 import com.niki914.zafiro.api.screen.ScreenId
 import com.niki914.zafiro.api.screen.ScreenInfo
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.screen.ShowResult
-import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.VirtualDisplayContext
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.helper.ZafiroToast
 import com.niki914.zafiro.business.permission.Permission
+import com.niki914.zafiro.business.permission.PermissionManager
+import com.niki914.zafiro.business.permission.PermissionState
+import com.niki914.zafiro.repo.XRepo
+import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -36,6 +40,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal data class ForegroundVirtualDisplayState(
     val screenId: ScreenId,
     val stage: StateFlow<VirtualDisplayStage>,
+    val accessIssue: StateFlow<String?>,
     val isOverlayShowing: Boolean,
 )
 
@@ -61,9 +66,10 @@ object AppScreens : Screens {
     private val _foregroundState = MutableStateFlow<ForegroundVirtualDisplayState?>(null)
     internal val foregroundState: StateFlow<ForegroundVirtualDisplayState?> = _foregroundState.asStateFlow()
 
-    private val vdController: VirtualDisplayController by lazy {
-        VirtualDisplayController.create(applicationContext())
-    }
+    private val opening = Mutex()
+    private var activeController: VirtualDisplayController? = null
+    private var connectPort: Int? = null
+    internal val waitingForAccessibility get() = access.readiness.waiting
 
     private fun bindingKey(conversationId: String?): String? {
         return conversationId?.takeIf { it.isNotBlank() }
@@ -77,6 +83,7 @@ object AppScreens : Screens {
             ForegroundVirtualDisplayState(
                 screenId = it.id,
                 stage = it.stage,
+                accessIssue = it.accessIssue,
                 isOverlayShowing = activeOverlayScreenId == it.id && VirtualDisplayCard.isShowing,
             )
         }
@@ -101,7 +108,7 @@ object AppScreens : Screens {
     override fun get(id: ScreenId, callerConversationId: String?): Screen? {
         if (id == PhoneScreenId) return phone
         val screen = virtualScreens[id] ?: return null
-        if (callerConversationId != null && screen.ownerConversationId != null && screen.ownerConversationId != callerConversationId) {
+        if (!screen.isAlive || (callerConversationId != null && screen.ownerConversationId != callerConversationId)) {
             return null
         }
         return screen
@@ -110,28 +117,96 @@ object AppScreens : Screens {
     override suspend fun open(kind: OpenKind, ownerConversationId: String?): OpenResult {
         if (kind != OpenKind.VirtualDisplay) return OpenResult.Unsupported(kind)
         val key = bindingKey(ownerConversationId) ?: return OpenResult.Rejected("NO_CONVERSATION")
-        gate.withLock {
-            val existingId = conversationScreens[key]
-            val existing = existingId?.let { virtualScreens[it] }
-            if (existing != null) {
-                if (key == bindingKey(foregroundConversationId)) {
-                    refreshForegroundState()
-                }
-                return OpenResult.Opened(existing.info())
-            }
-        }
-        // 权限审批与无障碍连接等待可能挂起较久，移出互斥锁避免阻塞其他会话切换或关闭
         access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.let { denied ->
             return OpenResult.Rejected(denied.code)
         }
-        return gate.withLock { openVirtualLocked(key) }
+        return openVirtual(key, manual = false)
+    }
+
+    internal suspend fun openFromPicker(conversationId: String, packageName: String): OpenResult {
+        val key = bindingKey(conversationId) ?: return OpenResult.Rejected("NO_CONVERSATION")
+        val opened = openVirtual(key, manual = true)
+        if (opened !is OpenResult.Opened) return opened
+        val screen = get(opened.info.id, key) as? VirtualDisplayScreen ?: return OpenResult.Rejected("DISPLAY_FAILED")
+        return when (val result = screen.launch(packageName)) {
+            is ShowResult.Shown -> opened
+            is ShowResult.Failed -> OpenResult.Rejected(result.code)
+            else -> OpenResult.Rejected("START_FAILED")
+        }
+    }
+
+    private suspend fun openVirtual(key: String, manual: Boolean): OpenResult = opening.withLock {
+        gate.withLock {
+            val active = activeController
+            if (active != null && active.isAlive) return openVirtualLocked(key, active)
+            if (active != null) dropController(active)
+        }
+        val wireless = XRepo.wirelessVirtualDisplay()
+        if (!wireless && manual) {
+            val pm = requireService<PermissionManager>()
+            if (pm.status(Permission.SHIZUKU) != PermissionState.GRANTED) {
+                val result = pm.request(Permission.SHIZUKU)
+                if (result.finalState != PermissionState.GRANTED) {
+                    return OpenResult.Rejected(if (result.finalState == PermissionState.DENIED_BY_USER) "SHIZUKU_DENIED" else "SHIZUKU_UNAVAILABLE")
+                }
+            }
+        }
+        val controller = VirtualDisplayController.create(applicationContext())
+        var retained = false
+        try {
+            val status = controller.prepare(wireless, connectPort) {
+                cardScope.launch { gate.withLock { dropController(controller) } }
+            }
+            status.errorCode()?.let { return OpenResult.Rejected(it) }
+            gate.withLock {
+                if (!controller.isAlive) return OpenResult.Rejected("DISPLAY_FAILED")
+                val result = openVirtualLocked(key, controller)
+                if (result is OpenResult.Opened) {
+                    activeController = controller
+                    retained = true
+                }
+                result
+            }
+        } finally {
+            if (!retained) controller.close()
+        }
+    }
+
+    internal suspend fun configureConnection(wireless: Boolean, port: Int?): String? = opening.withLock {
+        gate.withLock {
+            val current = activeController
+            if (current != null && !current.isAlive) dropController(current)
+            if (virtualScreens.isNotEmpty()) {
+                return if (wireless == XRepo.wirelessVirtualDisplay()) null else "DISPLAY_IN_USE"
+            }
+        }
+        val controller = VirtualDisplayController.create(applicationContext())
+        try {
+            controller.prepare(wireless, port) {}.errorCode()?.let { return it }
+            XRepo.setWirelessVirtualDisplay(wireless)
+            connectPort = if (wireless) port else null
+            null
+        } finally {
+            controller.close()
+        }
+    }
+
+    private suspend fun dropController(controller: VirtualDisplayController) {
+        if (activeController !== controller) return
+        virtualScreens.values.toList().forEach { dismiss(it) }
+        ZafiroToast.show(R.string.vd_connection_lost)
+    }
+
+    internal fun retryAgentAccess() {
+        access.userRetry()
+        virtualScreens.values.forEach { it.clearAccessIssue() }
     }
 
     override suspend fun close(id: ScreenId, callerConversationId: String?): CloseResult {
         if (id == PhoneScreenId) return CloseResult.Rejected("PHONE_NOT_CLOSABLE")
         return gate.withLock {
             val screen = virtualScreens[id] ?: return@withLock CloseResult.Rejected("UNKNOWN_SCREEN")
-            if (callerConversationId != null && screen.ownerConversationId != null && screen.ownerConversationId != callerConversationId) {
+            if (callerConversationId != null && screen.ownerConversationId != callerConversationId) {
                 return@withLock CloseResult.Rejected("PERMISSION_DENIED")
             }
             dismiss(screen)
@@ -149,40 +224,10 @@ object AppScreens : Screens {
         }
     }
 
-    override fun launchApp(id: ScreenId, packageName: String) {
-        val normalized = packageName.trim()
-        if (normalized.isEmpty()) return
-        val screen = virtualScreens[id] ?: return
-        cardScope.launch {
-            runCatchingCancellable {
-                when (val result = screen.show(ShowTarget.PackageName(normalized))) {
-                    is ShowResult.Shown -> Unit
-                    is ShowResult.Failed -> {
-                        Logger.w(TAG, "launchApp failed screenId=${id.value} pkg=$normalized code=${result.code}")
-                        val toastRes = if (result.code == "IN_USE_ON_MAIN") {
-                            R.string.ui_virtual_display_app_in_use_on_main
-                        } else {
-                            R.string.ui_virtual_display_app_launch_failed
-                        }
-                        ZafiroToast.show(toastRes)
-                    }
-                    is ShowResult.Unsupported,
-                    is ShowResult.Ambiguous -> {
-                        Logger.w(TAG, "launchApp rejected screenId=${id.value} pkg=$normalized result=$result")
-                        ZafiroToast.show(R.string.ui_virtual_display_app_launch_failed)
-                    }
-                }
-            }.onFailure { error ->
-                Logger.w(TAG, "launchApp failed screenId=${id.value} pkg=$normalized: ${error.message}")
-                ZafiroToast.show(R.string.ui_virtual_display_app_launch_failed)
-            }
-        }
-    }
-
     override fun hasVirtualScreen(conversationId: String?): Boolean {
         val key = bindingKey(conversationId) ?: return false
         val screenId = conversationScreens[key] ?: return false
-        return virtualScreens.containsKey(screenId)
+        return virtualScreens[screenId]?.isAlive == true
     }
 
     override fun virtualDisplayContext(conversationId: String?): VirtualDisplayContext? {
@@ -202,7 +247,10 @@ object AppScreens : Screens {
         val screenId = conversationScreens[key] ?: return false
         if (!virtualScreens.containsKey(screenId)) return false
         cardScope.launch {
-            if (!permissionGranted(Permission.OVERLAY)) return@launch
+            if (!permissionGranted(Permission.OVERLAY)) {
+                ZafiroToast.show(R.string.vd_overlay_required)
+                return@launch
+            }
             gate.withLock {
                 if (bindingKey(foregroundConversationId) != key) return@withLock
                 if (conversationScreens[key] != screenId) return@withLock
@@ -242,7 +290,8 @@ object AppScreens : Screens {
                 val targetScreenId = key?.let { conversationScreens[it] }
                 val targetScreen = targetScreenId?.let { virtualScreens[it] }
 
-                val shouldShowOverlay = key != null && targetScreen != null && overlayVisibleConversations.contains(key)
+                val shouldShowOverlay = key != null && targetScreen != null && overlayVisibleConversations.contains(key) &&
+                    requireService<PermissionManager>().status(Permission.OVERLAY) == PermissionState.GRANTED
                 virtualScreens.values.forEach { s ->
                     s.setPaused(!(shouldShowOverlay && s.id == targetScreenId))
                 }
@@ -269,25 +318,9 @@ object AppScreens : Screens {
         }
     }
 
-    /** 无障碍服务重新连上后，把已经开着的预览挂回去。 */
-    fun restoreCard() {
-        val key = bindingKey(foregroundConversationId) ?: return
-        val targetScreenId = conversationScreens[key] ?: return
-        val screen = virtualScreens[targetScreenId] ?: return
-        if (VirtualDisplayCard.isShowing) return
-        cardScope.launch {
-            gate.withLock {
-                if (!VirtualDisplayCard.isShowing && overlayVisibleConversations.contains(key)) {
-                    bindOverlay(screen)
-                    refreshForegroundState()
-                }
-            }
-        }
-    }
-
     private suspend fun bindOverlay(screen: VirtualDisplayScreen) {
-        activeOverlayScreenId = screen.id
-        screen.setPaused(false)
+        fun ownsCard() = activeOverlayScreenId == screen.id && foregroundConversationId == screen.ownerConversationId &&
+            virtualScreens[screen.id] === screen && screen.isAlive
         val binding = OverlayBinding(
             screenId = screen.id.value,
             frames = screen.preview(),
@@ -307,13 +340,9 @@ object AppScreens : Screens {
                     }
                 }
             },
-            onNavKey = { keyCode ->
+            onNavKey = { _ ->
                 cardScope.launch {
-                    runCatchingCancellable {
-                        screen.act(ScreenAction.Key(keyCode))
-                    }.onFailure { error ->
-                        Logger.e(TAG, "onNavKey failed keyCode=$keyCode", error)
-                    }
+                    if (ownsCard() && !screen.back()) ZafiroToast.show(R.string.vd_back_failed)
                 }
             },
             onEnterAppPicker = {
@@ -326,22 +355,28 @@ object AppScreens : Screens {
                 screen.setHighQuality(highQuality)
             },
             onTouch = { event ->
-                screen.injectTouch(event)
+                if (ownsCard()) screen.injectTouch(event)
             },
             onLaunchApp = { packageName ->
                 cardScope.launch {
-                    runCatchingCancellable {
-                        screen.show(ShowTarget.PackageName(packageName))
-                    }.onFailure { error ->
-                        Logger.e(TAG, "onLaunchApp failed packageName=$packageName", error)
+                    if (!ownsCard()) return@launch
+                    val result = screen.launch(packageName)
+                    if (result is ShowResult.Failed) {
+                        ZafiroToast.show(if (result.code == "IN_USE_ON_MAIN") R.string.ui_virtual_display_app_in_use_on_main else R.string.ui_virtual_display_app_launch_failed)
                     }
                 }
             },
         )
-        VirtualDisplayCard.bind(binding)
+        val shown = VirtualDisplayCard.bind(binding)
+        activeOverlayScreenId = if (shown) screen.id else null
+        screen.setPaused(!shown)
+        if (!shown) {
+            overlayVisibleConversations.remove(screen.ownerConversationId)
+            ZafiroToast.show(R.string.vd_overlay_required)
+        }
     }
 
-    private suspend fun openVirtualLocked(key: String): OpenResult {
+    private suspend fun openVirtualLocked(key: String, vdController: VirtualDisplayController): OpenResult {
         val existingId = conversationScreens[key]
         val existing = existingId?.let { virtualScreens[it] }
         if (existing != null) {
@@ -350,17 +385,10 @@ object AppScreens : Screens {
             }
             return OpenResult.Opened(existing.info())
         }
-        when (vdController.prepare()) {
-            VirtualDisplayPrepareResult.Ready -> Unit
-            VirtualDisplayPrepareResult.Denied,
-            VirtualDisplayPrepareResult.Unavailable,
-            VirtualDisplayPrepareResult.BindFailed -> return OpenResult.Rejected("SHIZUKU_UNAVAILABLE")
-        }
         return runCatchingCancellable {
             val (width, height, dpi) = virtualDisplaySize(applicationContext())
             val frames = VirtualDisplayFrames.open(vdController, width, height, dpi)
             if (frames == null) {
-                if (virtualScreens.isEmpty()) vdController.close()
                 return@runCatchingCancellable OpenResult.Rejected("DISPLAY_FAILED")
             }
             val screen = VirtualDisplayScreen(
@@ -378,15 +406,12 @@ object AppScreens : Screens {
             OpenResult.Opened(screen.info())
         }.getOrElse { error ->
             Logger.e(TAG, "openVirtual failed unexpectedly", error)
-            if (virtualScreens.isEmpty()) {
-                runCatchingCancellable { vdController.close() }
-            }
             OpenResult.Rejected("UNKNOWN_ERROR")
         }
     }
 
-    private suspend fun dismiss(screen: VirtualDisplayScreen) {
-        if (virtualScreens.remove(screen.id) == null) return
+    private suspend fun dismiss(screen: VirtualDisplayScreen) = withContext(NonCancellable) {
+        if (!virtualScreens.remove(screen.id, screen)) return@withContext
         bindingKey(screen.ownerConversationId)?.let { key ->
             conversationScreens.remove(key, screen.id)
             overlayVisibleConversations.remove(key)
@@ -395,11 +420,21 @@ object AppScreens : Screens {
             activeOverlayScreenId = null
             runCatchingCancellable { VirtualDisplayCard.hide() }
         }
-        runCatchingCancellable { vdController.release(screen.port.displayId) }
         runCatchingCancellable { screen.closeLocal() }
+        runCatchingCancellable { activeController?.release(screen.port.displayId) }
         if (virtualScreens.isEmpty()) {
-            runCatchingCancellable { vdController.close() }
+            activeController?.close()
+            activeController = null
         }
         refreshForegroundState()
     }
+}
+
+private fun VirtualDisplayPrepareResult.errorCode(): String? = when (this) {
+    VirtualDisplayPrepareResult.Ready -> null
+    VirtualDisplayPrepareResult.Denied -> "SHIZUKU_DENIED"
+    VirtualDisplayPrepareResult.Unavailable -> "SHIZUKU_UNAVAILABLE"
+    VirtualDisplayPrepareResult.BindFailed -> "SHIZUKU_BIND_FAILED"
+    VirtualDisplayPrepareResult.WirelessUnsupported -> "WIRELESS_UNSUPPORTED"
+    VirtualDisplayPrepareResult.WirelessUnavailable -> "WIRELESS_UNAVAILABLE"
 }

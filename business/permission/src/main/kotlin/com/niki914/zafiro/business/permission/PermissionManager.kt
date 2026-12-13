@@ -2,9 +2,15 @@ package com.niki914.zafiro.business.permission
 
 import android.content.ComponentName
 import android.content.Context
+import android.database.ContentObserver
 import android.os.Build
+import android.provider.Settings
 import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.service.requireService
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * 权限门面（业务方唯一认识的东西）：静默查、默认链申请、自定义链申请。
@@ -14,6 +20,8 @@ interface PermissionManager {
 
     /** 静默查询：只看不动手，不弹窗不跳页，同步返回。 */
     fun status(permission: Permission): PermissionState
+
+    fun accessibilityChanges(): Flow<Unit> = emptyFlow()
 
     /**
      * 默认链申请：`request(permission, channels)` 空参的等价写法。
@@ -66,6 +74,18 @@ class PermissionManagerImpl(
 
     override fun status(permission: Permission): PermissionState =
         engine.status(permission)
+
+    override fun accessibilityChanges(): Flow<Unit> = callbackFlow {
+        val resolver = app.contentResolver
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) { trySend(Unit) }
+        }
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, observer,
+        )
+        trySend(Unit)
+        awaitClose { resolver.unregisterContentObserver(observer) }
+    }
 
     override suspend fun request(permission: Permission): PermissionResult =
         engine.request(permission, defaultChain(permission))

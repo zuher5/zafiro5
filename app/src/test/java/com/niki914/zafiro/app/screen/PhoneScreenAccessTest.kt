@@ -225,25 +225,46 @@ class PhoneScreenAccessTest {
     }
 
     @Test
-    fun virtualDisplayRequestsConsentAndPermissionsOnApproval() = runTest {
-        withTimeout(2_000) {
-            val permissions = permissions(granted = false, grantOnRequest = true)
-            val settings = MemorySettings(granted = false)
-            val access = access(
-                permissions = permissions,
-                settings = settings,
-                askConsent = { ApprovalDecision.Allow },
-                connected = { false },
-                waitUntilConnected = { true },
-            )
-
+    fun repeatedVirtualOpensAndImagesAskForConsentOnceWithoutAndroidPermissions() = runTest {
+        val permissions = permissions(granted = false)
+        var approvals = 0
+        val access = access(permissions, MemorySettings(false), { approvals++; ApprovalDecision.Allow }, { false })
+        repeat(10) {
             assertNull(access.prepare(PhoneScreenAccess.Need.VirtualDisplay))
-            assertEquals(
-                listOf(Permission.ACCESSIBILITY, Permission.OVERLAY),
-                permissions.requested,
-            )
-            assertTrue(settings.phoneUseConsentGranted.value)
+            assertNull(access.prepare(PhoneScreenAccess.Need.VirtualImage))
         }
+        assertEquals(1, approvals)
+        assertTrue(permissions.requested.isEmpty())
+    }
+
+    @Test
+    fun disabledVirtualControlDoesNotOpenSettingsEvenWhenRetried() = runTest {
+        val permissions = permissions(granted = false)
+        val access = access(permissions, connected = { false })
+        repeat(3) {
+            assertEquals("ACCESSIBILITY_UNAVAILABLE", access.prepare(PhoneScreenAccess.Need.VirtualControl)?.code)
+        }
+        assertTrue(permissions.requested.isEmpty())
+    }
+
+    @Test
+    fun declinedConsentWaitsForUserRetry() = runTest {
+        var asks = 0
+        val access = access(permissions(false), MemorySettings(false), { asks++; ApprovalDecision.Deny }, { true })
+        repeat(3) { access.prepare(PhoneScreenAccess.Need.VirtualDisplay) }
+        assertEquals(1, asks)
+        access.userRetry()
+        access.prepare(PhoneScreenAccess.Need.VirtualImage)
+        assertEquals(2, asks)
+    }
+
+    @Test
+    fun backgroundTaskReadsStoredConsentBeforeActivityHydration() = runTest {
+        val store = object : XSettings by MemorySettings(false) {
+            override suspend fun readPhoneUseConsent() = true
+        }
+        val access = PhoneScreenAccess(settings = { store }, askConsent = { error("Already accepted") })
+        assertNull(access.prepare(PhoneScreenAccess.Need.VirtualDisplay))
     }
 
     @Test

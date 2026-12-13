@@ -1,0 +1,33 @@
+<resources>
+    <string name="vd_connection">虛擬螢幕連線</string>
+    <string name="vd_wireless">無線偵錯</string>
+    <string name="vd_use_shizuku">改用 Shizuku</string>
+    <string name="vd_use_wireless">改用無線偵錯</string>
+    <string name="vd_pair_help">用分割畫面開啟本機開發人員選項。在無線偵錯中選擇使用配對碼配對，輸入對話框中的通訊埠和六位配對碼。已配對可留空。若自動搜尋失敗，再輸入無線偵錯首頁的連線通訊埠。</string>
+    <string name="vd_developer_settings">開啟開發人員選項</string>
+    <string name="vd_pair_port">配對通訊埠</string>
+    <string name="vd_pair_code">六位配對碼</string>
+    <string name="vd_connect_port">連線通訊埠（選填）</string>
+    <string name="vd_connect">連線</string>
+    <string name="vd_pair">配對並連線</string>
+    <string name="vd_connecting">正在檢查連線…</string>
+    <string name="vd_connected">連線驗證成功，已儲存選擇。</string>
+    <string name="vd_access_off">無障礙已關閉。仍可手動操作虛擬螢幕。</string>
+    <string name="vd_access_wait">無障礙已啟用，正在等待服務連線。</string>
+    <string name="vd_access_ready">無障礙服務已連線，可以讀取畫面元素。</string>
+    <string name="vd_access_settings">開啟無障礙設定</string>
+    <string name="vd_retry">重新檢查螢幕控制</string>
+    <string name="vd_retry_done">檢查完畢，可以重試任務。</string>
+    <string name="vd_consent">允許助理開啟應用程式、擷取畫面並控制螢幕。讀取介面元素和執行操作需要無障礙服務。浮動預覽和指標需要懸浮視窗權限。</string>
+    <string name="vd_shizuku_off">請啟動 Shizuku 或改用無線偵錯。</string>
+    <string name="vd_shizuku_denied">請在 Shizuku 授權 Zafiro。</string>
+    <string name="vd_shizuku_bind">無法連線至 Shizuku 虛擬螢幕服務。</string>
+    <string name="vd_wireless_failed">請檢查本機無線偵錯和連線通訊埠。已配對時只需重試連線。</string>
+    <string name="vd_pair_failed">配對失敗，請檢查配對通訊埠及新的六位配對碼。</string>
+    <string name="vd_old_android">無線偵錯和讀取虛擬螢幕元素需要 Android 11 或更新版本。</string>
+    <string name="vd_connection_lost">虛擬螢幕連線中斷，請重新開啟虛擬螢幕。</string>
+    <string name="vd_in_use">切換連線前請先結束所有虛擬螢幕。</string>
+    <string name="vd_display_failed">無法建立虛擬螢幕，請檢查連線。</string>
+    <string name="vd_overlay_required">請允許顯示在其他應用程式上層以顯示預覽。</string>
+    <string name="vd_back_failed">無法在此虛擬螢幕上返回。</string>
+</resources>

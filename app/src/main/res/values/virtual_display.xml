@@ -1,0 +1,34 @@
+<resources>
+    <string name="vd_connection">虚拟屏连接</string>
+    <string name="vd_shizuku" translatable="false">Shizuku</string>
+    <string name="vd_wireless">无线调试</string>
+    <string name="vd_use_shizuku">改用 Shizuku</string>
+    <string name="vd_use_wireless">改用无线调试</string>
+    <string name="vd_pair_help">用分屏打开本机的开发者选项。在无线调试中选择使用配对码配对，输入弹窗中的端口和六位配对码。已配对可留空。连接端口在无线调试主页，仅在自动发现失败时填写。</string>
+    <string name="vd_developer_settings">打开开发者选项</string>
+    <string name="vd_pair_port">配对端口</string>
+    <string name="vd_pair_code">六位配对码</string>
+    <string name="vd_connect_port">连接端口（可选）</string>
+    <string name="vd_connect">连接</string>
+    <string name="vd_pair">配对并连接</string>
+    <string name="vd_connecting">正在检查连接…</string>
+    <string name="vd_connected">连接验证成功，已保存选择。</string>
+    <string name="vd_access_off">无障碍已关闭。仍可手动操作虚拟屏。</string>
+    <string name="vd_access_wait">无障碍已开启，正在等待服务连接。</string>
+    <string name="vd_access_ready">无障碍已连接，可读取界面元素。</string>
+    <string name="vd_access_settings">打开无障碍设置</string>
+    <string name="vd_retry">重新检查屏幕控制</string>
+    <string name="vd_retry_done">已重新检查。可以重试任务。</string>
+    <string name="vd_consent">允许助手打开应用、截屏并控制屏幕。读取界面元素和执行操作需要无障碍服务。悬浮预览和指针需要悬浮窗权限。</string>
+    <string name="vd_shizuku_off">请启动 Shizuku 或改用无线调试。</string>
+    <string name="vd_shizuku_denied">请在 Shizuku 中授权 Zafiro。</string>
+    <string name="vd_shizuku_bind">无法连接 Shizuku 的虚拟屏服务。</string>
+    <string name="vd_wireless_failed">无法连接本机。检查无线调试和连接端口。已配对时只需重试连接。</string>
+    <string name="vd_pair_failed">配对失败，请检查配对端口和新的六位配对码。</string>
+    <string name="vd_old_android">无线调试和读取虚拟屏元素需要 Android 11 或更高版本。</string>
+    <string name="vd_connection_lost">虚拟屏连接已断开。请重新打开虚拟屏。</string>
+    <string name="vd_in_use">切换连接前请先结束所有虚拟屏。</string>
+    <string name="vd_display_failed">无法创建虚拟屏，请检查连接。</string>
+    <string name="vd_overlay_required">请允许悬浮窗以显示预览。</string>
+    <string name="vd_back_failed">无法在此虚拟屏上返回。</string>
+</resources>

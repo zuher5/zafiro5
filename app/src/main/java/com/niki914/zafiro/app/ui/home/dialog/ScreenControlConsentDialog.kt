@@ -32,7 +32,7 @@ internal fun ScreenControlConsentDialog(
         },
         text = {
             Text(
-                text = stringResource(R.string.screen_control_consent_body),
+                text = stringResource(R.string.vd_consent),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

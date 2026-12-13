@@ -1,0 +1,33 @@
+<resources>
+    <string name="vd_connection">Подключение виртуального экрана</string>
+    <string name="vd_wireless">Беспроводная отладка</string>
+    <string name="vd_use_shizuku">Использовать Shizuku</string>
+    <string name="vd_use_wireless">Выбрать беспроводную отладку</string>
+    <string name="vd_pair_help">Откройте настройки разработчика этого телефона в режиме разделения экрана. В разделе беспроводной отладки выберите сопряжение по коду. Введите порт и шесть цифр из диалога. Если сопряжение уже выполнено, оставьте оба поля пустыми. Если поиск не сработает, укажите порт подключения с главной страницы отладки.</string>
+    <string name="vd_developer_settings">Настройки разработчика</string>
+    <string name="vd_pair_port">Порт сопряжения</string>
+    <string name="vd_pair_code">Шестизначный код</string>
+    <string name="vd_connect_port">Порт подключения (необязательно)</string>
+    <string name="vd_connect">Подключить</string>
+    <string name="vd_pair">Сопряжение</string>
+    <string name="vd_connecting">Проверяем соединение…</string>
+    <string name="vd_connected">Соединение проверено. Выбор сохранён.</string>
+    <string name="vd_access_off">Специальные возможности выключены. Ручное управление доступно.</string>
+    <string name="vd_access_wait">Специальные возможности включены. Ожидаем подключение службы.</string>
+    <string name="vd_access_ready">Служба подключена и может читать элементы экрана.</string>
+    <string name="vd_access_settings">Специальные возможности</string>
+    <string name="vd_retry">Проверить доступ ещё раз</string>
+    <string name="vd_retry_done">Проверка завершена. Повторите задачу.</string>
+    <string name="vd_consent">Разрешить агенту запускать приложения, делать снимки и управлять экраном. Для чтения элементов и действий нужны специальные возможности. Для предпросмотра и указателя нужно разрешить показ поверх других приложений.</string>
+    <string name="vd_shizuku_off">Запустите Shizuku или выберите беспроводную отладку.</string>
+    <string name="vd_shizuku_denied">Разрешите доступ для Zafiro в Shizuku.</string>
+    <string name="vd_shizuku_bind">Не удалось подключиться к службе экрана Shizuku.</string>
+    <string name="vd_wireless_failed">Проверьте беспроводную отладку и порт подключения. После сопряжения повторите подключение.</string>
+    <string name="vd_pair_failed">Не удалось выполнить сопряжение. Проверьте порт и введите новый шестизначный код.</string>
+    <string name="vd_old_android">Для беспроводной отладки и чтения элементов виртуального экрана требуется Android 11 или новее.</string>
+    <string name="vd_connection_lost">Соединение потеряно. Снова откройте виртуальный экран.</string>
+    <string name="vd_in_use">Перед сменой подключения закройте все виртуальные экраны.</string>
+    <string name="vd_display_failed">Не удалось создать виртуальный экран. Проверьте подключение.</string>
+    <string name="vd_overlay_required">Для предпросмотра разрешите показ поверх других приложений.</string>
+    <string name="vd_back_failed">Возврат на этом виртуальном экране недоступен.</string>
+</resources>

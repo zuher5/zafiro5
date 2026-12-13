@@ -42,6 +42,8 @@ interface XSettings {
     val phoneUseConsentGranted: StateFlow<Boolean>
         get() = MutableStateFlow(false)
 
+    suspend fun readPhoneUseConsent(): Boolean = phoneUseConsentGranted.value
+
     /**
      * 写入 Phone Use 知情同意授权状态。
      */

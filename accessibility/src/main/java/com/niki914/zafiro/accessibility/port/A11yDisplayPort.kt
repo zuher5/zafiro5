@@ -48,6 +48,11 @@ open class A11yDisplayPort(
 
     fun getDisplayMetrics(): Pair<Int, Int> = driver.getDisplayMetrics(displayId)
 
+    fun invalidateNodes() {
+        recycleOldNodes()
+        lastYamlSnapshot = ""
+    }
+
     private fun recycleOldNodes() {
         val oldNodes = rawNodeCache.values.toList()
         rawNodeCache.clear()

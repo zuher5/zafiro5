@@ -52,8 +52,6 @@ interface Screens {
     suspend fun closeForConversation(conversationId: String): CloseResult =
         CloseResult.Rejected("UNKNOWN_SCREEN")
 
-    fun launchApp(id: ScreenId, packageName: String) {}
-
     fun bindForegroundConversation(conversationId: String?) {}
 
     fun onConversationDestroyed(conversationId: String) {}
@@ -69,7 +67,7 @@ interface Screens {
     fun expandOverlay(conversationId: String?): Boolean = false
 }
 
-open class ScreenTreeUnavailable(message: String) : RuntimeException(message)
+open class ScreenTreeUnavailable(message: String, val code: String = "CAPTURE_FAILED") : RuntimeException(message)
 
 open class ScreenImageUnavailable(
     val code: String,

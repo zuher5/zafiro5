@@ -21,9 +21,7 @@ class HostDeathWatcher(
         if (token == null) return
         unlink()
         linkedToken = token
-        runCatchingCancellable {
-            token.linkToDeath(deathRecipient, 0)
-        }
+        token.linkToDeath(deathRecipient, 0)
     }
 
     fun unlink() {

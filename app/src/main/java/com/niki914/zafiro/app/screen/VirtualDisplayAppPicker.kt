@@ -235,6 +235,7 @@ internal fun VirtualDisplayAppPicker(
     compact: Boolean = false,
     enabled: Boolean = true,
     loadingPackageName: String? = null,
+    header: (@Composable () -> Unit)? = null,
     gridState: LazyGridState = rememberLazyGridState(),
     overscrollController: ZafiroOverscrollController = rememberZafiroOverscrollController(),
     contentPadding: PaddingValues = if (compact) {
@@ -273,6 +274,9 @@ internal fun VirtualDisplayAppPicker(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
         ) {
+            if (header != null) {
+                item(key = "vd_connection", span = { GridItemSpan(maxLineSpan) }) { header() }
+            }
             if (recentApps.isNotEmpty()) {
                 item(
                     key = "vd_recent_section_title",

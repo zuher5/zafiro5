@@ -1,0 +1,33 @@
+<resources>
+    <string name="vd_connection">Virtual display connection</string>
+    <string name="vd_wireless">Wireless debugging</string>
+    <string name="vd_use_shizuku">Use Shizuku</string>
+    <string name="vd_use_wireless">Use wireless debugging</string>
+    <string name="vd_pair_help">Open Developer options on this phone in split screen. In Wireless debugging, choose Pair device with pairing code. Enter the port and six digits from the dialog. Leave both blank if already paired. Use the connection port from the main Wireless debugging page only if discovery fails.</string>
+    <string name="vd_developer_settings">Open Developer options</string>
+    <string name="vd_pair_port">Pairing port</string>
+    <string name="vd_pair_code">Six-digit pairing code</string>
+    <string name="vd_connect_port">Connection port (optional)</string>
+    <string name="vd_connect">Connect</string>
+    <string name="vd_pair">Pair and connect</string>
+    <string name="vd_connecting">Checking connection…</string>
+    <string name="vd_connected">Connection verified. Your choice was saved.</string>
+    <string name="vd_access_off">Accessibility is off. Manual control still works.</string>
+    <string name="vd_access_wait">Accessibility is on. Waiting for the service to connect.</string>
+    <string name="vd_access_ready">Accessibility is connected and can read screen elements.</string>
+    <string name="vd_access_settings">Open Accessibility settings</string>
+    <string name="vd_retry">Check screen access again</string>
+    <string name="vd_retry_done">Access checked. You can retry the task.</string>
+    <string name="vd_consent">Allow the agent to open apps, take screenshots and control the screen. Reading elements and performing actions require Accessibility. The floating preview and pointer need permission to display over other apps.</string>
+    <string name="vd_shizuku_off">Start Shizuku or choose wireless debugging.</string>
+    <string name="vd_shizuku_denied">Allow Zafiro in Shizuku.</string>
+    <string name="vd_shizuku_bind">Could not connect to the Shizuku display service.</string>
+    <string name="vd_wireless_failed">Check wireless debugging and the connection port on this phone. If paired, retry Connect.</string>
+    <string name="vd_pair_failed">Pairing failed. Check the pairing port and use a fresh six-digit code.</string>
+    <string name="vd_old_android">Wireless debugging and reading virtual display elements require Android 11 or later.</string>
+    <string name="vd_connection_lost">Connection lost. Open the virtual display again.</string>
+    <string name="vd_in_use">End all virtual displays before switching connections.</string>
+    <string name="vd_display_failed">Could not create the virtual display. Check the connection.</string>
+    <string name="vd_overlay_required">Allow display over other apps to show the preview.</string>
+    <string name="vd_back_failed">Back is unavailable on this virtual display.</string>
+</resources>

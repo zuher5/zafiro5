@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import com.niki914.shizuku.display.StartAppResult
 import com.niki914.shizuku.display.VirtualDisplayController
+import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
 import com.niki914.zafiro.accessibility.port.A11yDisplayPort
 import com.niki914.zafiro.accessibility.port.A11yDisplayScreen
 import com.niki914.zafiro.accessibility.table.DisplayNodeTable
@@ -31,6 +32,8 @@ import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 虚拟屏唯一视图阶段：大窗、小窗与主对话页卡片共同订阅，避免状态位分散撕裂。
@@ -42,14 +45,13 @@ internal sealed interface VirtualDisplayStage {
 }
 
 /**
- * 一块虚拟屏。读、点、截图走无障碍端口，自己持有版本表。不画主屏指针。
+ * 节点与代理动作依赖无障碍。预览、截图和手动操作由虚拟屏自己提供。
  */
 internal class VirtualDisplayScreen(
     private val frames: VirtualDisplayFrames,
     private val controller: VirtualDisplayController,
     private val access: PhoneScreenAccess = PhoneScreenAccess(),
-    @Volatile
-    var ownerConversationId: String? = null,
+    val ownerConversationId: String,
 ) : A11yDisplayScreen(
     ScreenId("vd-${frames.displayId}"),
     ScreenKind.VirtualDisplay,
@@ -58,6 +60,34 @@ internal class VirtualDisplayScreen(
 ) {
     private val _stage = MutableStateFlow<VirtualDisplayStage>(VirtualDisplayStage.AppPicker())
     val stage: StateFlow<VirtualDisplayStage> = _stage.asStateFlow()
+    private val _accessIssue = MutableStateFlow<String?>(null)
+    val accessIssue = _accessIssue.asStateFlow()
+    private val launchGate = Mutex()
+    private var nodeGeneration = SystemAccessibilityDriver.generation.value
+    val isAlive: Boolean get() = !frames.released && controller.isAlive
+
+    fun clearAccessIssue() { _accessIssue.value = null }
+
+    private suspend fun checkControl(): PhoneScreenDenial? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return PhoneScreenDenial("DISPLAY_TREE_UNSUPPORTED", "Reading a virtual display requires Android 11 or newer.")
+        }
+        val denied = access.prepare(PhoneScreenAccess.Need.VirtualControl)
+        _accessIssue.value = denied?.code
+        if (denied != null) return denied
+        if (!isAlive) return PhoneScreenDenial("DISPLAY_FAILED", "Virtual display disconnected.")
+        val generation = SystemAccessibilityDriver.generation.value
+        if (nodeGeneration != generation) {
+            invalidateNodes()
+            nodeGeneration = generation
+        }
+        return null
+    }
+
+    private fun invalidateNodes() {
+        nodes.clear()
+        port.invalidateNodes()
+    }
 
     fun info(): ScreenInfo = ScreenInfo(id, kind, frames.width, frames.height)
 
@@ -84,24 +114,40 @@ internal class VirtualDisplayScreen(
     }
 
     override suspend fun snapshot(): ScreenSnapshot {
-        access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
-            throw ScreenTreeUnavailable(denied.message)
+        checkControl()?.let { denied ->
+            throw ScreenTreeUnavailable(denied.message, denied.code)
         }
-        return super.snapshot()
+        val generation = nodeGeneration
+        val snapshot = super.snapshot()
+        if (generation != SystemAccessibilityDriver.generation.value || !isAlive) {
+            invalidateNodes()
+            throw ScreenTreeUnavailable("The display connection changed. Read again.", "NODE_STALE")
+        }
+        return snapshot
     }
 
     override suspend fun image(): ImageFrame {
-        access.prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
+        access.prepare(PhoneScreenAccess.Need.VirtualImage)?.let { denied ->
             throw ScreenImageUnavailable(denied.code, denied.message)
         }
-        return super.image()
+        if (!isAlive) throw ScreenImageUnavailable("DISPLAY_FAILED")
+        return frames.capture(id)
     }
 
     override suspend fun act(action: ScreenAction): ActResult {
-        access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
+        checkControl()?.let { denied ->
             return ActResult.Failed(denied.code, null)
         }
-        return super.act(action)
+        val generation = nodeGeneration
+        return try {
+            val result = super.act(action)
+            if (generation != SystemAccessibilityDriver.generation.value || !isAlive) {
+                ActResult.Failed("ACTION_UNVERIFIED", null)
+            } else result
+        } catch (_: ScreenTreeUnavailable) {
+            // The action has already run. A missing follow-up snapshot must not trigger a replay.
+            ActResult.Failed("ACTION_UNVERIFIED", null)
+        }
     }
 
     override suspend fun show(target: ShowTarget): ShowResult {
@@ -132,7 +178,8 @@ internal class VirtualDisplayScreen(
         return true
     }
 
-    private suspend fun launch(packageName: String): ShowResult {
+    internal suspend fun launch(packageName: String): ShowResult = launchGate.withLock {
+        if (!isAlive) return ShowResult.Failed("DISPLAY_FAILED")
         val previous = _stage.value
         val resolvedName = runCatchingCancellable {
             AppInfoProvider.cache().findByPackageName(packageName)?.appName
@@ -141,7 +188,14 @@ internal class VirtualDisplayScreen(
             packageName = packageName,
             appName = resolvedName,
         )
-        return when (controller.startApp(port.displayId, packageName)) {
+        frames.beginLaunch()
+        invalidateNodes()
+        val result = try {
+            controller.startApp(port.displayId, packageName)
+        } finally {
+            frames.endLaunch()
+        }
+        when (result) {
             StartAppResult.Ok -> {
                 _stage.value = VirtualDisplayStage.Running(
                     packageName = packageName,
@@ -183,7 +237,12 @@ internal class VirtualDisplayScreen(
 
     fun injectTouch(event: MotionEvent) = controller.injectTouch(frames.displayId, event)
 
-    fun closeLocal() = frames.release()
+    suspend fun back() = isAlive && controller.navigateBack(frames.displayId)
+
+    fun closeLocal() {
+        frames.release()
+        invalidateNodes()
+    }
 }
 
 internal fun virtualDisplaySize(context: Context): Triple<Int, Int, Int> {

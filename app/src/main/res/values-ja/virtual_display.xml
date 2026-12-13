@@ -1,0 +1,33 @@
+<resources>
+    <string name="vd_connection">仮想ディスプレイの接続</string>
+    <string name="vd_wireless">ワイヤレス デバッグ</string>
+    <string name="vd_use_shizuku">Shizuku を使う</string>
+    <string name="vd_use_wireless">ワイヤレス デバッグを使う</string>
+    <string name="vd_pair_help">この端末で開発者向けオプションを分割画面で開きます。ワイヤレス デバッグでペア設定コードを使う項目を選び、ダイアログのポートと 6 桁のコードを入力します。ペア設定済みなら両方とも空欄にしてください。自動検出に失敗した場合のみ、ワイヤレス デバッグのトップ画面にある接続ポートを入力します。</string>
+    <string name="vd_developer_settings">開発者向けオプションを開く</string>
+    <string name="vd_pair_port">ペア設定ポート</string>
+    <string name="vd_pair_code">6 桁のペア設定コード</string>
+    <string name="vd_connect_port">接続ポート（任意）</string>
+    <string name="vd_connect">接続</string>
+    <string name="vd_pair">ペア設定と接続</string>
+    <string name="vd_connecting">接続を確認中…</string>
+    <string name="vd_connected">接続を確認し、選択を保存しました。</string>
+    <string name="vd_access_off">ユーザー補助はオフです。手動操作は可能です。</string>
+    <string name="vd_access_wait">ユーザー補助はオンです。接続を待っています。</string>
+    <string name="vd_access_ready">ユーザー補助が接続され、画面の要素を読み取れます。</string>
+    <string name="vd_access_settings">ユーザー補助の設定を開く</string>
+    <string name="vd_retry">画面操作を再確認</string>
+    <string name="vd_retry_done">確認しました。タスクを再試行できます。</string>
+    <string name="vd_consent">エージェントにアプリ起動、スクリーンショットと画面操作を許可します。要素の読み取りや操作にはユーザー補助、プレビューやポインターには他のアプリの上に表示する権限が必要です。</string>
+    <string name="vd_shizuku_off">Shizuku を起動するかワイヤレス デバッグを選んでください。</string>
+    <string name="vd_shizuku_denied">Shizuku で Zafiro を許可してください。</string>
+    <string name="vd_shizuku_bind">Shizuku の画面サービスに接続できませんでした。</string>
+    <string name="vd_wireless_failed">本機のワイヤレス デバッグと接続ポートを確認してください。ペア設定済みの場合は接続を再試行してください。</string>
+    <string name="vd_pair_failed">ペア設定に失敗しました。ポートと新しい 6 桁のコードを確認してください。</string>
+    <string name="vd_old_android">ワイヤレス デバッグと仮想画面の読み取りには Android 11 以降が必要です。</string>
+    <string name="vd_connection_lost">接続が切れました。仮想ディスプレイを再度開いてください。</string>
+    <string name="vd_in_use">接続を切り替える前にすべての仮想ディスプレイを終了してください。</string>
+    <string name="vd_display_failed">仮想ディスプレイを作成できません。接続を確認してください。</string>
+    <string name="vd_overlay_required">プレビューには他のアプリの上に表示する権限が必要です。</string>
+    <string name="vd_back_failed">この仮想ディスプレイでは戻れません。</string>
+</resources>

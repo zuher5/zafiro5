@@ -11,4 +11,5 @@ interface IShizukuVirtualDisplayService {
     int startApp(int displayId, String packageName);
     void destroy();
     oneway void injectMotionEvent(int displayId, in MotionEvent event);
+    boolean navigateBack(int displayId);
 }

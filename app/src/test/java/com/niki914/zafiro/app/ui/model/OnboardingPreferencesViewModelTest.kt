@@ -77,20 +77,14 @@ class OnboardingPreferencesViewModelTest {
     }
 
     @Test
-    fun complete_enablesFloatingBallAndResidentNotificationWhenPermissionsGranted() = runTest {
+    fun skippingSetupDoesNotGrantAgentConsentFromExistingSystemPermissions() = runTest {
         installService<PermissionManager>(FakePermissionManager(PermissionState.GRANTED))
         val viewModel = OnboardingPreferencesViewModel()
-
-        assertFalse(XRepo.floatingBallEnabled())
-        assertFalse(XRepo.residentNotificationEnabled())
-        assertFalse(XRepo.phoneUseConsentGranted())
 
         viewModel.sendIntent(OnboardingPreferencesIntent.Complete)
         advanceUntilIdle()
 
-        assertTrue(XRepo.floatingBallEnabled())
-        assertTrue(XRepo.residentNotificationEnabled())
-        assertTrue(XRepo.phoneUseConsentGranted())
+        assertFalse(XRepo.phoneUseConsentGranted())
         assertTrue(XRepo.onboardingCompleted())
     }
 

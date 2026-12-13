@@ -583,6 +583,15 @@ object XRepo {
     suspend fun setPhoneUseConsentGranted(value: Boolean) =
         phoneUseConsentGrantedField.set(value)
 
+    private val wirelessVirtualDisplayField = PlainAppStateField(
+        select = { wirelessVirtualDisplay },
+        update = { copy(wirelessVirtualDisplay = it) },
+    )
+
+    suspend fun wirelessVirtualDisplay(): Boolean = wirelessVirtualDisplayField.get()
+
+    suspend fun setWirelessVirtualDisplay(enabled: Boolean) = wirelessVirtualDisplayField.set(enabled)
+
     /** Markdown 排版缩放比例的进程内热更新通道：基准 1.0f。 */
     private val markdownScaleField = ReactiveAppStateField(
         default = 1.0f,

@@ -2,14 +2,15 @@ package com.niki914.shizuku.display
 
 import android.content.Context
 import android.os.Binder
+import android.os.IBinder
 import android.view.MotionEvent
 import android.view.Surface
-import com.niki914.logging.Logger
 import com.niki914.shizuku.ShizukuClient
 import com.niki914.shizuku.internal.runCatchingCancellable
 import com.niki914.shizuku.service.ShizukuUserServiceConnection
 import com.niki914.shizuku.service.ShizukuUserServiceManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 sealed interface StartAppResult {
@@ -24,18 +25,22 @@ sealed interface VirtualDisplayPrepareResult {
     data object Denied : VirtualDisplayPrepareResult
     data object Unavailable : VirtualDisplayPrepareResult
     data object BindFailed : VirtualDisplayPrepareResult
+    data object WirelessUnavailable : VirtualDisplayPrepareResult
+    data object WirelessUnsupported : VirtualDisplayPrepareResult
 }
 
 /**
  * 虚拟屏控制器门面：纯 Kotlin 接口，隐藏 IPC 与 AIDL 实现细节。
  */
 interface VirtualDisplayController {
-    suspend fun prepare(): VirtualDisplayPrepareResult
+    val isAlive: Boolean
+    suspend fun prepare(wireless: Boolean, port: Int?, onDisconnect: () -> Unit): VirtualDisplayPrepareResult
     suspend fun create(surface: Surface, width: Int, height: Int, dpi: Int): Int
     suspend fun release(displayId: Int)
     suspend fun startApp(displayId: Int, packageName: String): StartAppResult
     fun injectTouch(displayId: Int, event: MotionEvent)
-    fun close()
+    suspend fun navigateBack(displayId: Int): Boolean
+    suspend fun close()
 
     companion object {
         fun create(
@@ -53,30 +58,39 @@ internal class RealVirtualDisplayController(
 ) : VirtualDisplayController {
 
     private val hostToken = Binder()
+    @Volatile
     private var connection: ShizukuUserServiceConnection<IShizukuVirtualDisplayService>? = null
+    private var deathRecipient: IBinder.DeathRecipient? = null
+    override val isAlive: Boolean get() = connection?.isAlive == true
 
-    override suspend fun prepare(): VirtualDisplayPrepareResult {
-        if (!client.isInstalled) return VirtualDisplayPrepareResult.Unavailable
-        if (!client.isAuthorized) {
-            val granted = client.requestPermission()
-            if (!granted) return VirtualDisplayPrepareResult.Denied
+    override suspend fun prepare(wireless: Boolean, port: Int?, onDisconnect: () -> Unit): VirtualDisplayPrepareResult {
+        if (isAlive) return VirtualDisplayPrepareResult.Ready
+        val handle = if (wireless) {
+            if (!WirelessDebugging.supported) return VirtualDisplayPrepareResult.WirelessUnsupported
+            runCatchingCancellable { WirelessDebugging.bind(context, port) }.getOrNull()
+                ?: return VirtualDisplayPrepareResult.WirelessUnavailable
+        } else {
+            if (!client.isBinderAlive && (!client.isInstalled || !client.awaitBinder())) {
+                return VirtualDisplayPrepareResult.Unavailable
+            }
+            if (!client.isAuthorized) return VirtualDisplayPrepareResult.Denied
+            ShizukuUserServiceManager.bind(
+                context = context,
+                serviceClass = ShizukuVirtualDisplayService::class.java,
+                processSuffix = PROCESS_SUFFIX,
+                asInterface = IShizukuVirtualDisplayService.Stub::asInterface,
+            ) ?: return VirtualDisplayPrepareResult.BindFailed
         }
-        if (!client.isBinderAlive) return VirtualDisplayPrepareResult.Unavailable
-
-        val active = connection
-        if (active != null && active.isAlive) {
-            return VirtualDisplayPrepareResult.Ready
+        connection = handle
+        val recipient = IBinder.DeathRecipient { onDisconnect() }
+        deathRecipient = recipient
+        runCatchingCancellable {
+            handle.service.asBinder().linkToDeath(recipient, 0)
+            handle.service.registerClient(hostToken)
+        }.onFailure {
+            close()
+            return if (wireless) VirtualDisplayPrepareResult.WirelessUnavailable else VirtualDisplayPrepareResult.BindFailed
         }
-
-        val newConnection = ShizukuUserServiceManager.bind(
-            context = context,
-            serviceClass = ShizukuVirtualDisplayService::class.java,
-            processSuffix = PROCESS_SUFFIX,
-            asInterface = IShizukuVirtualDisplayService.Stub::asInterface,
-        ) ?: return VirtualDisplayPrepareResult.BindFailed
-
-        runCatchingCancellable { newConnection.service.registerClient(hostToken) }
-        connection = newConnection
         return VirtualDisplayPrepareResult.Ready
     }
 
@@ -116,17 +130,23 @@ internal class RealVirtualDisplayController(
         }
     }
 
-    override fun close() {
-        val current = connection
+    override suspend fun navigateBack(displayId: Int): Boolean = withContext(Dispatchers.IO) {
+        runCatchingCancellable { connection?.service?.navigateBack(displayId) == true }.getOrDefault(false)
+    }
+
+    override suspend fun close() {
+        val current = connection ?: return
         connection = null
-        if (current != null) {
+        val recipient = deathRecipient
+        deathRecipient = null
+        withContext(NonCancellable + Dispatchers.IO) {
+            if (recipient != null) runCatchingCancellable { current.service.asBinder().unlinkToDeath(recipient, 0) }
             runCatchingCancellable { current.service.destroy() }
             runCatchingCancellable { current.close() }
         }
     }
 
     companion object {
-        private const val TAG = "niki914_zafiro_RealVirtualDisplayController"
         private const val PROCESS_SUFFIX = "vd_service"
     }
 }

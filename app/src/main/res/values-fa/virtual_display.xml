@@ -1,0 +1,33 @@
+<resources>
+    <string name="vd_connection">اتصال نمایشگر مجازی</string>
+    <string name="vd_wireless">اشکال‌زدایی بی‌سیم</string>
+    <string name="vd_use_shizuku">استفاده از Shizuku</string>
+    <string name="vd_use_wireless">استفاده از اشکال‌زدایی بی‌سیم</string>
+    <string name="vd_pair_help">گزینه‌های برنامه‌نویس این گوشی را در حالت تقسیم صفحه باز کنید. در اشکال‌زدایی بی‌سیم جفت‌سازی با کد را انتخاب و درگاه و کد شش‌رقمی پنجره را وارد کنید. اگر قبلاً جفت شده، هر دو را خالی بگذارید. اگر شناسایی نشد درگاه اتصال صفحه اصلی اشکال‌زدایی را وارد کنید.</string>
+    <string name="vd_developer_settings">گزینه‌های برنامه‌نویس</string>
+    <string name="vd_pair_port">درگاه جفت‌سازی</string>
+    <string name="vd_pair_code">کد شش‌رقمی جفت‌سازی</string>
+    <string name="vd_connect_port">درگاه اتصال (اختیاری)</string>
+    <string name="vd_connect">اتصال</string>
+    <string name="vd_pair">جفت‌سازی و اتصال</string>
+    <string name="vd_connecting">در حال بررسی اتصال…</string>
+    <string name="vd_connected">اتصال تأیید و انتخاب ذخیره شد.</string>
+    <string name="vd_access_off">دسترس‌پذیری خاموش است. کنترل دستی همچنان ممکن است.</string>
+    <string name="vd_access_wait">دسترس‌پذیری روشن است. منتظر اتصال سرویس هستیم.</string>
+    <string name="vd_access_ready">دسترس‌پذیری وصل است و می‌تواند عناصر صفحه را بخواند.</string>
+    <string name="vd_access_settings">تنظیمات دسترس‌پذیری</string>
+    <string name="vd_retry">بررسی دوباره دسترسی به صفحه</string>
+    <string name="vd_retry_done">بررسی انجام شد. می‌توانید کار را دوباره امتحان کنید.</string>
+    <string name="vd_consent">به عامل اجازه دهید برنامه‌ها را باز کند، از صفحه عکس بگیرد و آن را کنترل کند. خواندن عناصر و اجرای عملیات به دسترس‌پذیری نیاز دارد. پیش‌نمایش شناور و نشانگر به مجوز نمایش روی برنامه‌ها نیاز دارند.</string>
+    <string name="vd_shizuku_off">Shizuku را اجرا یا اشکال‌زدایی بی‌سیم را انتخاب کنید.</string>
+    <string name="vd_shizuku_denied">در Shizuku به Zafiro اجازه دهید.</string>
+    <string name="vd_shizuku_bind">اتصال به سرویس نمایشگر Shizuku ممکن نشد.</string>
+    <string name="vd_wireless_failed">اشکال‌زدایی بی‌سیم و درگاه اتصال این گوشی را بررسی کنید. اگر جفت شده، اتصال را دوباره امتحان کنید.</string>
+    <string name="vd_pair_failed">جفت‌سازی ناموفق بود. درگاه را بررسی کنید و کد شش‌رقمی تازه‌ای وارد کنید.</string>
+    <string name="vd_old_android">اشکال‌زدایی بی‌سیم و خواندن عناصر نمایشگر مجازی به Android 11 یا جدیدتر نیاز دارند.</string>
+    <string name="vd_connection_lost">اتصال قطع شد. نمایشگر مجازی را دوباره باز کنید.</string>
+    <string name="vd_in_use">پیش از تغییر اتصال، همه نمایشگرهای مجازی را ببندید.</string>
+    <string name="vd_display_failed">ایجاد نمایشگر مجازی ممکن نشد. اتصال را بررسی کنید.</string>
+    <string name="vd_overlay_required">برای پیش‌نمایش، نمایش روی برنامه‌ها را مجاز کنید.</string>
+    <string name="vd_back_failed">بازگشت در این نمایشگر مجازی ممکن نیست.</string>
+</resources>

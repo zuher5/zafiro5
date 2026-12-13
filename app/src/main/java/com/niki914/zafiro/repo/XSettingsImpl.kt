@@ -23,6 +23,8 @@ object XSettingsImpl : XSettings {
     override val phoneUseConsentGranted: StateFlow<Boolean>
         get() = XRepo.phoneUseConsentGrantedSetting
 
+    override suspend fun readPhoneUseConsent(): Boolean = XRepo.phoneUseConsentGranted()
+
     override suspend fun setPhoneUseConsentGranted(granted: Boolean) {
         XRepo.setPhoneUseConsentGranted(granted)
     }

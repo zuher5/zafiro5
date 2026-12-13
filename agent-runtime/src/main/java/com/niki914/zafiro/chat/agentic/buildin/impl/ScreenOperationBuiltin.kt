@@ -143,7 +143,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
 
     private fun captureFailure(error: ScreenTreeUnavailable): TextToolResult {
         return TextToolResult.failure(
-            code = "CAPTURE_FAILED",
+            code = error.code,
             message = error.message ?: "capture failed",
         )
     }

@@ -16,6 +16,8 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.api.util.tryOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -92,8 +94,10 @@ object SystemAccessibilityDriver : AccessibilityDriver {
     private const val GESTURE_TIMEOUT_MS = 5_000L
     private const val SCREENSHOT_TIMEOUT_MS = 5_000L
 
-    @Volatile
-    private var serviceRef: AccessibilityService? = null
+    private val current = MutableStateFlow<AccessibilityService?>(null)
+    private val serviceRef get() = current.value
+    private val _generation = MutableStateFlow(0L)
+    val generation = _generation.asStateFlow()
 
     private val lastEventTimes = ConcurrentHashMap<Int, Long>()
 
@@ -102,14 +106,19 @@ object SystemAccessibilityDriver : AccessibilityDriver {
     override val isConnected: Boolean get() = serviceRef != null
 
     fun attach(service: AccessibilityService) {
-        serviceRef = service
+        if (serviceRef === service) return
+        current.value = service
+        lastEventTimes.clear()
+        _generation.value++
         Logger.i(TAG, "AccessibilityService attached")
     }
 
-    fun detach() {
-        serviceRef = null
+    fun detach(service: AccessibilityService): Boolean {
+        if (!current.compareAndSet(service, null)) return false
         lastEventTimes.clear()
+        _generation.value++
         Logger.i(TAG, "AccessibilityService detached")
+        return true
     }
 
     override fun recordUiEvent(displayId: Int) {

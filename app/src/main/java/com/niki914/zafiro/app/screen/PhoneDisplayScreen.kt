@@ -43,7 +43,7 @@ class PhoneDisplayScreen(
 
     override suspend fun snapshot(): ScreenSnapshot {
         access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
-            throw ScreenTreeUnavailable(denied.message)
+            throw ScreenTreeUnavailable(denied.message, denied.code)
         }
         return super.snapshot()
     }

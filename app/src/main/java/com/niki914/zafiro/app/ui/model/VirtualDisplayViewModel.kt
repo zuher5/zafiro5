@@ -3,15 +3,13 @@ package com.niki914.zafiro.app.ui.model
 import androidx.lifecycle.viewModelScope
 import com.niki914.logging.Logger
 import com.niki914.uikit.base.ComposeMVIViewModel
-import com.niki914.zafiro.api.screen.OpenKind
 import com.niki914.zafiro.api.screen.OpenResult
-import com.niki914.zafiro.api.screen.Screens
+import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.screen.RecentVirtualDisplayAppsStore
 import com.niki914.zafiro.app.screen.VirtualDisplayAppItem
 import com.niki914.zafiro.app.screen.loadVirtualDisplayAppItems
 import com.niki914.zafiro.app.screen.resolveRecentAppItems
-import com.niki914.zafiro.repo.XRepo
-import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.launch
 
 internal data class VirtualDisplayUiState(
@@ -82,18 +80,12 @@ internal class VirtualDisplayViewModel :
         packageName: String,
     ) {
         if (currentState.isCreating) return
-        val screens = findService<Screens>()
-        if (screens == null) {
-            sendEffect(VirtualDisplayEffect.Failed("SERVICE_UNAVAILABLE"))
-            return
-        }
         updateState { copy(creatingPackageName = packageName) }
         try {
-            // 手动触发虚拟屏创建默认视为已授权知情同意
-            XRepo.setPhoneUseConsentGranted(true)
-            when (val result = screens.open(OpenKind.VirtualDisplay, ownerConversationId = conversationId)) {
+            val result = runCatchingCancellable { AppScreens.openFromPicker(conversationId, packageName) }
+                .getOrElse { OpenResult.Rejected("DISPLAY_FAILED") }
+            when (result) {
                 is OpenResult.Opened -> {
-                    screens.launchApp(result.info.id, packageName)
                     sendEffect(VirtualDisplayEffect.CreatedAndClose)
                 }
 

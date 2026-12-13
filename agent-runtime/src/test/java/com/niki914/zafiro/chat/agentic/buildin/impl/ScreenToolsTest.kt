@@ -13,6 +13,7 @@ import com.niki914.zafiro.api.screen.ScreenId
 import com.niki914.zafiro.api.screen.ScreenInfo
 import com.niki914.zafiro.api.screen.ScreenKind
 import com.niki914.zafiro.api.screen.ScreenSnapshot
+import com.niki914.zafiro.api.screen.ScreenTreeUnavailable
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.screen.SemanticToken
 import com.niki914.zafiro.api.screen.SemanticType
@@ -65,6 +66,13 @@ class ScreenToolsTest {
         assertEquals("tree", result.payload)
         assertEquals(1, screen.snapshots)
         assertNull(screen.action)
+    }
+
+    @Test
+    fun unavailableServiceIsNotReportedAsAnEmptyScreen() = runTest {
+        screen.failure = ScreenTreeUnavailable("offline", "SERVICE_NOT_CONNECTED")
+        assertEquals("SERVICE_NOT_CONNECTED", invokeOperation("""{"screen":"phone","operation":"read"}""").code)
+        assertEquals("SERVICE_NOT_CONNECTED", invokeOperation("""{"screen":"phone","operation":"search","keywords":["ok"]}""").code)
     }
 
     @Test
@@ -249,6 +257,7 @@ class ScreenToolsTest {
     ) : Screen {
         override val kind: ScreenKind = ScreenKind.Phone
         var snapshots: Int = 0
+        var failure: ScreenTreeUnavailable? = null
         var images: Int = 0
         var action: ScreenAction? = null
         var shown: ShowTarget? = null
@@ -265,6 +274,7 @@ class ScreenToolsTest {
 
         override suspend fun snapshot(): ScreenSnapshot {
             snapshots += 1
+            failure?.let { throw it }
             return snap
         }
 

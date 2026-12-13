@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +41,14 @@ import com.niki914.uikit.ambient.AmbientColorExtractor
 import com.niki914.uikit.base.LocalAppDarkTheme
 import com.niki914.uikit.control.ZafiroLoadingIndicator
 import com.niki914.uikit.infra.shape.G2CardShape
+import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.screen.AppIconBadge
 import com.niki914.zafiro.app.screen.AppIconState
 import com.niki914.zafiro.app.screen.rememberAppIconState
+import com.niki914.zafiro.app.ui.content.DisplayConnectionDialog
+import com.niki914.zafiro.app.ui.model.DisplayConnectionIntent
+import com.niki914.zafiro.app.ui.model.DisplayConnectionViewModel
 import com.niki914.zafiro.app.ui.model.home.HomeVirtualDisplayStage
 import com.niki914.zafiro.app.ui.model.home.HomeVirtualDisplayUiState
 import kotlinx.coroutines.Dispatchers
@@ -125,8 +131,30 @@ internal fun HomeVirtualDisplayDock(
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
 
+    Column(modifier = modifier.fillMaxWidth()) {
+        val connection = pageViewModel<DisplayConnectionViewModel>()
+        DisplayConnectionDialog(connection)
+        if (state.accessIssue != null) {
+            Text(
+                stringResource(if (state.accessIssue == "SERVICE_NOT_CONNECTED") R.string.vd_access_wait else R.string.vd_connection),
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                    connection.sendIntent(DisplayConnectionIntent.Open)
+                }.padding(horizontal = 24.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.primary,
+            )
+        }
+        DisplayDockRow(state, onOpen, onTerminate)
+    }
+}
+
+@Composable
+private fun DisplayDockRow(state: HomeVirtualDisplayUiState, onOpen: () -> Unit, onTerminate: () -> Unit) {
+    val stage = state.stage
+    val colors = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically,

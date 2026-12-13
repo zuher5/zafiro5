@@ -177,14 +177,7 @@ class HomeChatViewModel internal constructor(
             is HomeChatIntent.SwitchTurnBranch -> switchTurnBranch(intent.turnId, intent.delta)
             is HomeChatIntent.ForkAt -> forkAt(intent.turnId)
             is HomeChatIntent.RewindAt -> rewindAt(intent.turnId)
-            is HomeChatIntent.ResolveApproval -> {
-                if (intent.decision == ApprovalDecision.Allow &&
-                    uiStateFlow.value.pendingApproval is ApprovalRequest.ScreenControlConsent
-                ) {
-                    viewModelScope.launch { XRepo.setPhoneUseConsentGranted(true) }
-                }
-                approvalApprover.settle(intent.decision)
-            }
+            is HomeChatIntent.ResolveApproval -> approvalApprover.settle(intent.decision)
             HomeChatIntent.OpenConfigMenu -> {
                 refreshSavedConfigs()
                 updateState { copy(isConfigMenuVisible = true) }
@@ -299,7 +292,9 @@ class HomeChatViewModel internal constructor(
                 if (fg == null) {
                     updateState { copy(virtualDisplay = null) }
                 } else {
-                    fg.stage.collect { stage ->
+                    combine(fg.stage, fg.accessIssue, AppScreens.waitingForAccessibility) { stage, issue, waiting ->
+                        stage to if (waiting) "SERVICE_NOT_CONNECTED" else issue
+                    }.collect { (stage, issue) ->
                         val uiStage = when (stage) {
                             is VirtualDisplayStage.AppPicker -> HomeVirtualDisplayStage.AppPicker
                             is VirtualDisplayStage.Launching -> HomeVirtualDisplayStage.Launching(
@@ -316,6 +311,7 @@ class HomeChatViewModel internal constructor(
                                 virtualDisplay = HomeVirtualDisplayUiState(
                                     stage = uiStage,
                                     isOverlayExpanded = expanded,
+                                    accessIssue = issue,
                                 ),
                             )
                         }

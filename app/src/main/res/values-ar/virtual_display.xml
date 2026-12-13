@@ -1,0 +1,33 @@
+<resources>
+    <string name="vd_connection">اتصال الشاشة الافتراضية</string>
+    <string name="vd_wireless">تصحيح الأخطاء لاسلكيًا</string>
+    <string name="vd_use_shizuku">استخدام Shizuku</string>
+    <string name="vd_use_wireless">استخدام التصحيح اللاسلكي</string>
+    <string name="vd_pair_help">افتح خيارات المطوّر على هذا الهاتف في وضع تقسيم الشاشة. من التصحيح اللاسلكي اختر الإقران بالرمز وأدخل المنفذ والرمز المكوّن من ستة أرقام من النافذة. اترك الحقلين فارغين إذا سبق الإقران. عند فشل الاكتشاف أدخل منفذ الاتصال من صفحة التصحيح الرئيسية.</string>
+    <string name="vd_developer_settings">فتح خيارات المطوّر</string>
+    <string name="vd_pair_port">منفذ الإقران</string>
+    <string name="vd_pair_code">رمز الإقران من ستة أرقام</string>
+    <string name="vd_connect_port">منفذ الاتصال (اختياري)</string>
+    <string name="vd_connect">اتصال</string>
+    <string name="vd_pair">إقران واتصال</string>
+    <string name="vd_connecting">جارٍ فحص الاتصال…</string>
+    <string name="vd_connected">تم التحقق من الاتصال وحفظ الاختيار.</string>
+    <string name="vd_access_off">إمكانية الوصول متوقفة. يمكنك التحكم يدويًا.</string>
+    <string name="vd_access_wait">إمكانية الوصول مفعّلة. بانتظار اتصال الخدمة.</string>
+    <string name="vd_access_ready">الخدمة متصلة ويمكنها قراءة عناصر الشاشة.</string>
+    <string name="vd_access_settings">إعدادات إمكانية الوصول</string>
+    <string name="vd_retry">إعادة فحص الوصول للشاشة</string>
+    <string name="vd_retry_done">اكتمل الفحص. يمكنك إعادة المحاولة.</string>
+    <string name="vd_consent">اسمح للوكيل بفتح التطبيقات والتقاط الصور والتحكم بالشاشة. تتطلب قراءة العناصر وتنفيذ الإجراءات خدمة إمكانية الوصول. تحتاج المعاينة والمؤشر إلى إذن الظهور فوق التطبيقات.</string>
+    <string name="vd_shizuku_off">شغّل Shizuku أو اختر التصحيح اللاسلكي.</string>
+    <string name="vd_shizuku_denied">اسمح لتطبيق Zafiro في Shizuku.</string>
+    <string name="vd_shizuku_bind">تعذّر الاتصال بخدمة الشاشة في Shizuku.</string>
+    <string name="vd_wireless_failed">تحقق من التصحيح اللاسلكي ومنفذ الاتصال على هذا الهاتف. إذا تم الإقران فحاول الاتصال مجددًا.</string>
+    <string name="vd_pair_failed">تعذّر الإقران. تحقق من المنفذ واستخدم رمزًا جديدًا من ستة أرقام.</string>
+    <string name="vd_old_android">يتطلب التصحيح اللاسلكي وقراءة عناصر الشاشة الافتراضية Android 11 أو أحدث.</string>
+    <string name="vd_connection_lost">انقطع الاتصال. افتح الشاشة الافتراضية مجددًا.</string>
+    <string name="vd_in_use">أغلق جميع الشاشات الافتراضية قبل تغيير الاتصال.</string>
+    <string name="vd_display_failed">تعذّر إنشاء الشاشة الافتراضية. تحقق من الاتصال.</string>
+    <string name="vd_overlay_required">اسمح بالظهور فوق التطبيقات لعرض المعاينة.</string>
+    <string name="vd_back_failed">تعذّر الرجوع على هذه الشاشة الافتراضية.</string>
+</resources>

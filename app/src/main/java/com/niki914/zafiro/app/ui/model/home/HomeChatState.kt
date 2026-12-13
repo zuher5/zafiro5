@@ -138,6 +138,7 @@ sealed interface HomeVirtualDisplayStage {
 data class HomeVirtualDisplayUiState(
     val stage: HomeVirtualDisplayStage = HomeVirtualDisplayStage.AppPicker,
     val isOverlayExpanded: Boolean = false,
+    val accessIssue: String? = null,
 )
 
 data class HomeChatUiState(

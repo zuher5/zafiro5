@@ -10,3 +10,6 @@
 -keep interface com.niki914.shizuku.display.IShizukuVirtualDisplayService { *; }
 -keep class com.niki914.shizuku.display.IShizukuVirtualDisplayService$* { *; }
 -keep class com.niki914.shizuku.display.ShizukuVirtualDisplayService { *; }
+-keep class com.niki914.shizuku.display.WirelessDisplayMain { public static void main(java.lang.String[]); }
+-keep class org.conscrypt.OpenSSLProvider { public <init>(); }
+-keep class org.conscrypt.Conscrypt { public static *** exportKeyingMaterial(...); }

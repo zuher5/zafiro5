@@ -13,6 +13,8 @@ import com.niki914.uikit.infra.component.settings.SettingsSectionSpec
 import com.niki914.uikit.infra.component.settings.SettingsSpecPageContent
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.ui.model.DisplayConnectionIntent
+import com.niki914.zafiro.app.ui.model.DisplayConnectionViewModel
 import com.niki914.zafiro.app.ui.model.GeneralSettingsIntent
 import com.niki914.zafiro.app.ui.model.GeneralSettingsViewModel
 import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
@@ -38,6 +40,9 @@ fun GeneralSettingsContent(
     onPush: (ZafiroPage) -> Unit = {},
 ) {
     val uiState by viewModel.uiStateFlow.collectAsState()
+    val connection = pageViewModel<DisplayConnectionViewModel>()
+    val connectionState by connection.uiStateFlow.collectAsState()
+    DisplayConnectionDialog(connection)
 
     LaunchedEffect(Unit) {
         viewModel.sendIntent(GeneralSettingsIntent.Load)
@@ -51,6 +56,11 @@ fun GeneralSettingsContent(
                 title = stringResource(R.string.ui_settings_general_group_floating_notification),
                 layout = SettingsSectionLayout.GroupedCard,
                 rows = listOf(
+                    SettingsRowSpec.Navigation(
+                        id = "general.display_connection",
+                        title = stringResource(R.string.vd_connection),
+                        summary = stringResource(if (connectionState.savedWireless) R.string.vd_wireless else R.string.vd_shizuku),
+                    ),
                     SettingsRowSpec.Navigation(
                         id = FLOATING_BALL_NAV_ROW_ID,
                         title = stringResource(R.string.ui_settings_general_floating_ball),
@@ -109,6 +119,7 @@ fun GeneralSettingsContent(
             when (action) {
                 is SettingsRowAction.Navigate ->
                     when (action.id) {
+                        "general.display_connection" -> connection.sendIntent(DisplayConnectionIntent.Open)
                         FLOATING_BALL_NAV_ROW_ID -> onPush(FloatingBallSettingsPage)
                     }
 

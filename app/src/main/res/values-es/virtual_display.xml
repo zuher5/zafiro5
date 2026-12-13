@@ -1,0 +1,33 @@
+<resources>
+    <string name="vd_connection">Conexión de pantalla virtual</string>
+    <string name="vd_wireless">Depuración inalámbrica</string>
+    <string name="vd_use_shizuku">Usar Shizuku</string>
+    <string name="vd_use_wireless">Usar depuración inalámbrica</string>
+    <string name="vd_pair_help">Abre las opciones de desarrollador de este teléfono en pantalla dividida. En Depuración inalámbrica, elige vincular con código. Introduce el puerto y los seis dígitos del cuadro de diálogo. Si ya está vinculado, deja ambos en blanco. Si falla la detección, indica el puerto de conexión de la pantalla principal de depuración.</string>
+    <string name="vd_developer_settings">Opciones de desarrollador</string>
+    <string name="vd_pair_port">Puerto de vinculación</string>
+    <string name="vd_pair_code">Código de seis dígitos</string>
+    <string name="vd_connect_port">Puerto de conexión (opcional)</string>
+    <string name="vd_connect">Conectar</string>
+    <string name="vd_pair">Vincular y conectar</string>
+    <string name="vd_connecting">Comprobando la conexión…</string>
+    <string name="vd_connected">Conexión verificada y selección guardada.</string>
+    <string name="vd_access_off">Accesibilidad desactivada. El control manual sigue disponible.</string>
+    <string name="vd_access_wait">Accesibilidad activada. Esperando conexión.</string>
+    <string name="vd_access_ready">Accesibilidad conectada. Se pueden leer los elementos de la pantalla.</string>
+    <string name="vd_access_settings">Ajustes de accesibilidad</string>
+    <string name="vd_retry">Volver a comprobar el acceso</string>
+    <string name="vd_retry_done">Acceso comprobado. Puedes reintentar la tarea.</string>
+    <string name="vd_consent">Permite que el agente abra aplicaciones, haga capturas y controle la pantalla. Leer elementos y realizar acciones requiere Accesibilidad. La vista previa y el puntero necesitan permiso para mostrarse sobre otras aplicaciones.</string>
+    <string name="vd_shizuku_off">Inicia Shizuku o elige la depuración inalámbrica.</string>
+    <string name="vd_shizuku_denied">Autoriza a Zafiro en Shizuku.</string>
+    <string name="vd_shizuku_bind">No se pudo conectar al servicio de pantalla de Shizuku.</string>
+    <string name="vd_wireless_failed">Comprueba la depuración inalámbrica y el puerto de conexión. Si ya está vinculado, pulsa Conectar.</string>
+    <string name="vd_pair_failed">Error de vinculación. Comprueba el puerto y usa un nuevo código de seis dígitos.</string>
+    <string name="vd_old_android">La depuración inalámbrica y la lectura de elementos de la pantalla virtual requieren Android 11 o posterior.</string>
+    <string name="vd_connection_lost">Se perdió la conexión. Vuelve a abrir la pantalla virtual.</string>
+    <string name="vd_in_use">Cierra todas las pantallas virtuales antes de cambiar la conexión.</string>
+    <string name="vd_display_failed">No se pudo crear la pantalla virtual. Comprueba la conexión.</string>
+    <string name="vd_overlay_required">Permite la superposición para mostrar la vista previa.</string>
+    <string name="vd_back_failed">No se puede volver atrás en esta pantalla virtual.</string>
+</resources>

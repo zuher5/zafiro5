@@ -75,8 +75,8 @@ fun OnboardingPreferencesContent(
                 PermissionRow(
                     icon = Icons.Rounded.PhoneAndroid,
                     title = stringResource(R.string.ui_onboard_preferences_phone_use_title),
-                    summary = stringResource(R.string.ui_onboard_preferences_phone_use_desc),
-                    granted = uiState.phoneUseGranted,
+                    summary = stringResource(R.string.vd_consent),
+                    granted = uiState.accessibilityGranted,
                     enabled = !uiState.isRequesting,
                     shape = shape,
                     isStandaloneCard = isStandalone,
