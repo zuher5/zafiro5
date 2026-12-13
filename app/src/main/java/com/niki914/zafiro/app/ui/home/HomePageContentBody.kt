@@ -122,6 +122,7 @@ internal fun HomePageContentBody(
     alwaysShowDetailed: Boolean = false,
     onToggleActionKey: (key: String, isExpanded: Boolean) -> Unit = { _, _ -> },
     virtualDisplayState: HomeVirtualDisplayUiState? = null,
+    onScreenControl: () -> Unit = {},
     onOpenVirtualDisplay: () -> Unit = {},
     onTerminateVirtualDisplay: () -> Unit = {},
 ) {
@@ -381,10 +382,12 @@ internal fun HomePageContentBody(
                 onExpandedChange = { isComposerTextExpanded = it },
                 topAmbientColors = virtualDisplayAmbientColors,
                 topAmbientAnimating = !(virtualDisplayState?.isOverlayExpanded ?: false),
-                topContent = virtualDisplayState?.let { vdState ->
+                topContent = if (virtualDisplayState == null && uiState.screenFeedback == null) null else {
                     {
                         HomeVirtualDisplayDock(
-                            state = vdState,
+                            state = virtualDisplayState,
+                            feedback = uiState.screenFeedback,
+                            onScreenControl = onScreenControl,
                             onOpen = onOpenVirtualDisplay,
                             onTerminate = onTerminateVirtualDisplay,
                             onCancel = onStopClick,

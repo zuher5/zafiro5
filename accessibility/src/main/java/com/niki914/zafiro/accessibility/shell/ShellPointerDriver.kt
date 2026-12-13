@@ -1,15 +1,8 @@
 package com.niki914.zafiro.accessibility.shell
 
-import android.content.Context
 import android.view.Display
-import com.niki914.libterm.runtime.LibTerm
-import com.niki914.libterm.runtime.Term
-import com.niki914.libterm.runtime.TermResult
-import com.niki914.logging.Logger
-import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.shizuku.ShizukuClient
 import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class ShellPointerDriver(
     private val executor: suspend (String) -> Boolean = ::defaultShellExec,
@@ -49,45 +42,11 @@ class ShellPointerDriver(
     }
 
     companion object {
-        private const val TAG = "niki914_zafiro_ShellPointerDriver"
-
-        @Volatile
-        private var cachedTerm: Term? = null
-
-        private suspend fun defaultShellExec(command: String): Boolean = withContext(Dispatchers.IO) {
-            val cached = cachedTerm
-            if (cached != null) {
-                val ok = runCatchingCancellable { execSucceeded(cached, command) }.getOrDefault(false)
-                if (ok) return@withContext true
-                cachedTerm = null
-                closeQuietly(cached)
-            }
-
-            if (tryTerm(LibTerm.openSuTerm(), command)) return@withContext true
-            val context: Context? = SystemAccessibilityDriver.serviceContext
-            if (context != null && tryTerm(LibTerm.openShizukuTerm(context), command)) {
-                return@withContext true
-            }
-            if (tryTerm(LibTerm.openUserTerm(), command)) return@withContext true
-            false
-        }
-
-        private suspend fun tryTerm(term: Term, command: String): Boolean {
-            val keep = runCatchingCancellable {
-                if (term.open() !is TermResult.Success) return@runCatchingCancellable false
-                execSucceeded(term, command).also { ok -> if (ok) cachedTerm = term }
-            }.getOrDefault(false)
-            if (!keep) closeQuietly(term)
-            return keep
-        }
-
-        private suspend fun execSucceeded(term: Term, command: String): Boolean {
-            val result = term.exec(command, timeoutMillis = 5_000L)
-            return result is TermResult.Success && result.value.exitCode == 0
-        }
-
-        private suspend fun closeQuietly(term: Term) {
-            runCatchingCancellable { term.close() }
+        private suspend fun defaultShellExec(command: String): Boolean {
+            val context = SystemAccessibilityDriver.serviceContext ?: return false
+            val client = ShizukuClient.create(context)
+            if (!client.isAuthorized || context !== SystemAccessibilityDriver.serviceContext) return false
+            return client.exec(command, timeoutMillis = 5_000L).isSuccess
         }
     }
 }

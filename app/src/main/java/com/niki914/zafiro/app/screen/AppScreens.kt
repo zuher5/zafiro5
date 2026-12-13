@@ -41,7 +41,6 @@ import java.util.concurrent.ConcurrentHashMap
 internal data class ForegroundVirtualDisplayState(
     val screenId: ScreenId,
     val stage: StateFlow<VirtualDisplayStage>,
-    val accessIssue: StateFlow<String?>,
     val isOverlayShowing: Boolean,
 )
 
@@ -80,7 +79,6 @@ object AppScreens : Screens {
             ForegroundVirtualDisplayState(
                 screenId = it.id,
                 stage = it.stage,
-                accessIssue = it.accessIssue,
                 isOverlayShowing = activeOverlayScreenId == it.id && VirtualDisplayCard.isShowing,
             )
         }
@@ -95,12 +93,12 @@ object AppScreens : Screens {
         }
         return if (extra != null) {
             listOf(phone.info(), extra)
-        } else if (callerConversationId == null) {
-            listOf(phone.info()) + virtualScreens.values.map { it.info() }
         } else {
             listOf(phone.info())
         }
     }
+
+    override fun contains(id: ScreenId) = id == PhoneScreenId || virtualScreens.containsKey(id)
 
     override fun get(id: ScreenId, callerConversationId: String?): Screen? {
         if (id == PhoneScreenId) return phone
@@ -118,7 +116,9 @@ object AppScreens : Screens {
         access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.let { denied ->
             return OpenResult.Rejected(denied.code)
         }
-        return openVirtual(key, orientation)
+        val result = openVirtual(key, orientation)
+        if (result is OpenResult.Rejected) ScreenAccessMonitor.report(key, result.code)
+        return result
     }
 
     internal suspend fun openFromPicker(
@@ -174,10 +174,6 @@ object AppScreens : Screens {
         ZafiroToast.show(R.string.vd_connection_lost)
     }
 
-    internal fun clearAccessIssues() {
-        virtualScreens.values.forEach { it.clearAccessIssue() }
-    }
-
     internal fun invalidateNodes() {
         phone.invalidateNodes()
         virtualScreens.values.forEach { it.invalidateNodes() }
@@ -187,7 +183,7 @@ object AppScreens : Screens {
         if (id == PhoneScreenId) return CloseResult.Rejected("PHONE_NOT_CLOSABLE")
         return gate.withLock {
             val screen = virtualScreens[id] ?: return@withLock CloseResult.Rejected("UNKNOWN_SCREEN")
-            if (callerConversationId != null && screen.ownerConversationId != callerConversationId) {
+            if (screen.ownerConversationId != callerConversationId) {
                 return@withLock CloseResult.Rejected("PERMISSION_DENIED")
             }
             dismiss(screen)
@@ -212,9 +208,10 @@ object AppScreens : Screens {
     }
 
     override fun virtualDisplayContext(conversationId: String?): VirtualDisplayContext? {
+        if (!access.consented()) return null
         val key = bindingKey(conversationId) ?: return null
         val screenId = conversationScreens[key] ?: return null
-        return virtualScreens[screenId]?.currentContext()
+        return virtualScreens[screenId]?.takeIf { it.ownerConversationId == key && it.isAlive }?.currentContext()
     }
 
     override fun isOverlayShowing(conversationId: String?): Boolean {
@@ -228,8 +225,8 @@ object AppScreens : Screens {
         val screenId = conversationScreens[key] ?: return false
         if (!virtualScreens.containsKey(screenId)) return false
         cardScope.launch {
-            if (!permissionGranted(Permission.OVERLAY)) {
-                ZafiroToast.show(R.string.vd_overlay_required)
+            if (requireService<PermissionManager>().status(Permission.OVERLAY) != PermissionState.GRANTED) {
+                ScreenAccessMonitor.report(key, "OVERLAY_REQUIRED")
                 return@launch
             }
             gate.withLock {
@@ -295,6 +292,7 @@ object AppScreens : Screens {
             val id = conversationScreens[from] ?: return@withLock
             val screen = virtualScreens[id] ?: return@withLock
             screen.transferTo(to)
+            ScreenAccessMonitor.forget(from)
             conversationScreens.remove(from, id)
             conversationScreens[to] = id
             if (overlayVisibleConversations.remove(from)) overlayVisibleConversations.add(to)
@@ -304,6 +302,7 @@ object AppScreens : Screens {
 
     /** 当会话被销毁时彻底释放该会话持有的虚拟屏 */
     override fun onConversationDestroyed(conversationId: String) {
+        ScreenAccessMonitor.forget(conversationId)
         val targetScreenId = conversationScreens[conversationId] ?: return
         val screen = virtualScreens[targetScreenId] ?: return
         cardScope.launch {
@@ -415,6 +414,7 @@ object AppScreens : Screens {
     private suspend fun dismiss(screen: VirtualDisplayScreen) = withContext(NonCancellable) {
         if (!virtualScreens.remove(screen.id, screen)) return@withContext
         bindingKey(screen.ownerConversationId)?.let { key ->
+            ScreenAccessMonitor.forget(key)
             conversationScreens.remove(key, screen.id)
             overlayVisibleConversations.remove(key)
         }

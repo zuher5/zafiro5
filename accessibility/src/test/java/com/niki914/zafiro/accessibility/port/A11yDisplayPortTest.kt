@@ -1,8 +1,10 @@
+// 保护：已派发但未收到完成回调的手势不能通过 shell 再执行一次。
 package com.niki914.zafiro.accessibility.port
 
 import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityNodeInfo
 import com.niki914.zafiro.accessibility.driver.AccessibilityDriver
+import com.niki914.zafiro.accessibility.driver.GestureOutcome
 import com.niki914.zafiro.accessibility.shell.ShellPointerDriver
 import com.niki914.zafiro.api.screen.ActionStatus
 import com.niki914.zafiro.api.screen.PointerAction
@@ -16,7 +18,7 @@ class A11yDisplayPortTest {
     @Test
     fun gestureSuccessDoesNotCallShell() = runBlocking {
         var shellCalls = 0
-        val port = port(gestureResult = true) {
+        val port = port(gestureResult = GestureOutcome.Completed) {
             shellCalls += 1
             true
         }
@@ -28,9 +30,18 @@ class A11yDisplayPortTest {
     }
 
     @Test
-    fun gestureAndShellFailureIsReported() = runBlocking {
+    fun acceptedGestureWithoutConfirmationIsNeverReplayed() = runBlocking {
+        val port = port(displayId = 39, gestureResult = GestureOutcome.Unverified) {
+            error("Gesture replayed")
+        }
+        val result = port.inject(PointerAction.Tap(20, 40))
+        assertEquals(ActionStatus.Failed("ACTION_UNVERIFIED"), result)
+    }
+
+    @Test
+    fun onlyRejectedGesturesFallBackToShellOnce() = runBlocking {
         var shellCalls = 0
-        val port = port(gestureResult = false) {
+        val port = port(gestureResult = GestureOutcome.Rejected) {
             shellCalls += 1
             false
         }
@@ -89,7 +100,7 @@ class A11yDisplayPortTest {
 
     private fun port(
         displayId: Int = 0,
-        gestureResult: Boolean = false,
+        gestureResult: GestureOutcome = GestureOutcome.Rejected,
         globalResult: Boolean = false,
         shell: suspend (String) -> Boolean,
     ): A11yDisplayPort {
@@ -101,7 +112,7 @@ class A11yDisplayPortTest {
     }
 
     private class FakeDriver(
-        private val gestureResult: Boolean,
+        private val gestureResult: GestureOutcome,
         private val globalResult: Boolean,
     ) : AccessibilityDriver {
         override val isConnected: Boolean = true
@@ -115,7 +126,7 @@ class A11yDisplayPortTest {
             endX: Float,
             endY: Float,
             duration: Long,
-        ): Boolean = gestureResult
+        ): GestureOutcome = gestureResult
 
         override suspend fun takeScreenshot(displayId: Int): Bitmap? = null
 

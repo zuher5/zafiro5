@@ -106,9 +106,9 @@ sealed interface HomeVirtualDisplayStage {
 data class HomeVirtualDisplayUiState(
     val stage: HomeVirtualDisplayStage = HomeVirtualDisplayStage.AppPicker,
     val isOverlayExpanded: Boolean = false,
-    val accessIssue: String? = null,
-    val recoveryAttempt: Int? = null,
 )
+
+data class HomeScreenFeedback(val error: String?, val attempt: Int?)
 
 data class HomeChatUiState(
     val input: String = "",
@@ -135,6 +135,7 @@ data class HomeChatUiState(
     val contextProgress: Float? = null,
     val slashSuggestions: List<SlashSuggestion> = emptyList(),
     val virtualDisplay: HomeVirtualDisplayUiState? = null,
+    val screenFeedback: HomeScreenFeedback? = null,
     val showTerminateVirtualDisplayDialog: Boolean = false,
 ) {
     val displayConfig: SavedConfigSummary?

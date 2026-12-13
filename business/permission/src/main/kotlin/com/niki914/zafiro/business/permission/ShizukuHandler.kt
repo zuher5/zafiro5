@@ -104,8 +104,7 @@ internal class ShizukuHandler(
             val result = client.exec(command, 1_500L)
             return ShellOutcome(exitCode = result.exitCode, stdout = result.stdout)
         }
-        if (!eligible()) return@withContext status(Permission.SHIZUKU).takeUnless { it == PermissionState.GRANTED }
-            ?: PermissionState.UNAVAILABLE
+        if (!eligible()) return@withContext PermissionState.UNAVAILABLE
         val current = status(Permission.ACCESSIBILITY)
         if (current != PermissionState.GRANTED) {
             if (!activate || current != PermissionState.DENIED_BY_USER) return@withContext current
@@ -136,9 +135,9 @@ internal class ShizukuHandler(
     private suspend fun run(command: String): ShellOutcome? {
         val result = client.exec(command, EXEC_TIMEOUT_MILLIS)
         if (result.stderr.isNotEmpty()) {
-            Logger.d(TAG, "exec stderr [$command]: ${result.stderr.joinToString(" | ")}")
+            Logger.d(TAG, "exec stderrLines=${result.stderr.size}")
         }
-        Logger.d(TAG, "exec [$command] exit=${result.exitCode} stdoutLines=${result.stdout.size}")
+        Logger.d(TAG, "exec exit=${result.exitCode} stdoutLines=${result.stdout.size}")
         return if (result.exitCode == -1 && result.stdout.isEmpty() && result.stderr.isNotEmpty()) {
             null
         } else {

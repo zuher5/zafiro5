@@ -17,6 +17,7 @@ import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.screen.AppScreens
+import com.niki914.zafiro.app.screen.ScreenAccessMonitor
 import com.niki914.zafiro.app.screen.VirtualDisplayCard
 import com.niki914.zafiro.app.screen.VirtualDisplayStage
 import com.niki914.zafiro.app.conversation.ConversationBranchTree
@@ -48,6 +49,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -266,15 +269,28 @@ class HomeChatViewModel internal constructor(
 
     private fun observeVirtualDisplay() {
         viewModelScope.launch {
+            combine(
+                uiStateFlow.map { it.currentConversationId }.distinctUntilChanged(),
+                ScreenAccessMonitor.feedback,
+                AppScreens.recovery,
+            ) { owner, notices, recovery ->
+                val notice = owner?.let { notices[it] }
+                when {
+                    notice == null -> null
+                    notice.error != null -> HomeScreenFeedback(notice.error, null)
+                    recovery.running -> HomeScreenFeedback(null, recovery.attempt)
+                    else -> null
+                }
+            }.collect { feedback -> updateState { copy(screenFeedback = feedback) } }
+        }
+        viewModelScope.launch {
             combine(AppScreens.foregroundState, VirtualDisplayCard.isExpanded) { fg, expanded ->
                 fg to expanded
             }.collectLatest { (fg, expanded) ->
                 if (fg == null) {
                     updateState { copy(virtualDisplay = null) }
                 } else {
-                    combine(fg.stage, fg.accessIssue, AppScreens.recovery) { stage, issue, recovery ->
-                        Triple(stage, issue, recovery)
-                    }.collect { (stage, issue, recovery) ->
+                    fg.stage.collect { stage ->
                         val uiStage = when (stage) {
                             is VirtualDisplayStage.AppPicker -> HomeVirtualDisplayStage.AppPicker
                             is VirtualDisplayStage.Launching -> HomeVirtualDisplayStage.Launching(
@@ -291,8 +307,6 @@ class HomeChatViewModel internal constructor(
                                 virtualDisplay = HomeVirtualDisplayUiState(
                                     stage = uiStage,
                                     isOverlayExpanded = expanded,
-                                    accessIssue = issue?.takeUnless { it == "CHECKING" },
-                                    recoveryAttempt = recovery.attempt.takeIf { issue == "CHECKING" && recovery.running },
                                 ),
                             )
                         }

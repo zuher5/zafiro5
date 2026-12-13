@@ -109,6 +109,23 @@ class AccessibilityReadinessTest {
         assertEquals(3_500L, currentTime)
     }
 
+    @Test fun userRetryWakesAnExhaustedCycleWithoutReactivatingAnEnabledService() = runTest {
+        val shared = coordinator()
+        assertEquals("SERVICE_NOT_CONNECTED", shared.await())
+        val retry = async { shared.await(userActivation = true) }
+        advanceTimeBy(100)
+        update(status.copy(connected = true))
+        assertNull(retry.await())
+        assertEquals(24_000L to false, attempts.last())
+    }
+
+    @Test fun unknownPermissionCannotTriggerActivationEvenFromSetup() = runTest {
+        status = status.copy(accessibility = PermissionState.UNKNOWN)
+        val shared = coordinator()
+        assertEquals("ACCESSIBILITY_UNAVAILABLE", shared.await(userActivation = true))
+        assertTrue(attempts.isEmpty())
+    }
+
     @Test fun shizukuReturningDuringNormalWaitCanAssist() = runTest {
         status = status.copy(shizuku = PermissionState.UNAVAILABLE)
         val shared = coordinator()

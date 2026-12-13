@@ -36,6 +36,8 @@ interface Screens {
 
     fun get(id: ScreenId, callerConversationId: String? = null): Screen?
 
+    fun contains(id: ScreenId): Boolean = get(id) != null
+
     suspend fun open(
         kind: OpenKind,
         ownerConversationId: String? = null,

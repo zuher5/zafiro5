@@ -69,8 +69,11 @@ jobs:
           --tests 'com.niki914.zafiro.business.permission.PermissionEngineTest'
           --tests 'com.niki914.zafiro.business.permission.ShellGrantsTest'
           :agent-runtime:testDebugUnitTest
+          --tests 'com.niki914.zafiro.chat.CodeModeIntegrationTest.screenFailureKeepsItsCodeWhenTheToolReturnsAPayload'
+          --tests 'com.niki914.zafiro.chat.CodeModeIntegrationTest.catalogAdapterAndBridge_propagatesTenantContext_andRejectsImages'
           --tests 'com.niki914.zafiro.chat.agentic.buildin.impl.ScreenToolsTest'
           :accessibility:testDebugUnitTest
+          --tests 'com.niki914.zafiro.accessibility.port.A11yDisplayPortTest'
           --tests 'com.niki914.zafiro.accessibility.port.A11yDisplayScreenTest'
           --no-daemon --stacktrace
 

@@ -40,14 +40,11 @@ import com.niki914.uikit.ambient.AmbientColorExtractor
 import com.niki914.uikit.base.LocalAppDarkTheme
 import com.niki914.uikit.control.ZafiroLoadingIndicator
 import com.niki914.uikit.infra.shape.G2CardShape
-import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.screen.AppIconBadge
 import com.niki914.zafiro.app.screen.AppIconState
 import com.niki914.zafiro.app.screen.rememberAppIconState
-import com.niki914.zafiro.app.ui.content.DisplayConnectionDialog
-import com.niki914.zafiro.app.ui.model.DisplayConnectionIntent
-import com.niki914.zafiro.app.ui.model.DisplayConnectionViewModel
+import com.niki914.zafiro.app.ui.model.home.HomeScreenFeedback
 import com.niki914.zafiro.app.ui.model.displayError
 import com.niki914.zafiro.app.ui.model.home.HomeVirtualDisplayStage
 import com.niki914.zafiro.app.ui.model.home.HomeVirtualDisplayUiState
@@ -112,7 +109,9 @@ internal fun rememberVirtualDisplayAmbientColors(
 // WHY: 24dp outer padding and 48dp side slots align the dock icon and title with ZafiroChatComposer's action buttons.
 @Composable
 internal fun HomeVirtualDisplayDock(
-    state: HomeVirtualDisplayUiState,
+    state: HomeVirtualDisplayUiState?,
+    feedback: HomeScreenFeedback?,
+    onScreenControl: () -> Unit,
     onOpen: () -> Unit,
     onTerminate: () -> Unit,
     onCancel: () -> Unit,
@@ -121,12 +120,10 @@ internal fun HomeVirtualDisplayDock(
     val colors = MaterialTheme.colorScheme
 
     Column(modifier = modifier.fillMaxWidth()) {
-        val connection = pageViewModel<DisplayConnectionViewModel>()
-        DisplayConnectionDialog(connection)
-        val attempt = state.recoveryAttempt
-        if (attempt != null || state.accessIssue != null) {
+        if (feedback != null) {
+            val attempt = feedback.attempt
             val message = when {
-                attempt == null -> stringResource(displayError(state.accessIssue.orEmpty()))
+                attempt == null -> stringResource(displayError(feedback.error.orEmpty()))
                 attempt == 0 -> stringResource(R.string.vd_access_wait)
                 else -> stringResource(R.string.vd_attempt, attempt)
             }
@@ -134,13 +131,13 @@ internal fun HomeVirtualDisplayDock(
             Text(
                 "$message · $action",
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                    if (attempt != null) onCancel() else connection.sendIntent(DisplayConnectionIntent.Open)
+                    if (attempt != null) onCancel() else onScreenControl()
                 }.padding(horizontal = 24.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.primary,
             )
         }
-        DisplayDockRow(state, onOpen, onTerminate)
+        if (state != null) DisplayDockRow(state, onOpen, onTerminate)
     }
 }
 

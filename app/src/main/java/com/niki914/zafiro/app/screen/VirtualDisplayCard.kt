@@ -261,7 +261,10 @@ internal object VirtualDisplayCard {
             owner.onDestroy()
             false
         }
-        if (!added) return@withContext false
+        if (!added) {
+            activeBinding.value = null
+            return@withContext false
+        }
 
         windowManager = manager
         miniTouchLayout = root
@@ -439,6 +442,7 @@ internal object VirtualDisplayCard {
 
     fun hideOnMain() {
         removeExpandedWindow()
+        activeBinding.value = null
         val layout = miniTouchLayout
         val manager = windowManager
         val owner = lifecycleOwner

@@ -173,7 +173,6 @@ internal class DisplayConnectionViewModel :
             val failure = runCatchingCancellable { ScreenAccessMonitor.readiness.await(userActivation = true) }
                 .getOrDefault("SERVICE_NOT_CONNECTED")
             updateState { copy(error = failure) }
-            if (failure == null) AppScreens.clearAccessIssues()
             ScreenAccessMonitor.refresh()
         }
     }
@@ -188,6 +187,7 @@ internal fun displayError(code: String): Int = when (code) {
     "SERVICE_NOT_CONNECTED" -> R.string.vd_disconnected
     "CONSENT_DENIED" -> R.string.vd_agent
     "DEVICE_LOCKED" -> R.string.vd_locked
+    "OVERLAY_REQUIRED" -> R.string.vd_overlay_required
     "DISPLAY_TREE_UNSUPPORTED" -> R.string.vd_old_android
     "IN_USE_ON_MAIN" -> R.string.ui_virtual_display_app_in_use_on_main
     "APP_NOT_FOUND", "START_FAILED" -> R.string.ui_virtual_display_app_launch_failed

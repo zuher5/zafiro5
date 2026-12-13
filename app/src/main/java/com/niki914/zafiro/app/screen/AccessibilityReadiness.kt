@@ -73,8 +73,11 @@ internal class AccessibilityReadiness(
     suspend fun changed() = gate.withLock {
         if (cycle != null) return@withLock
         val previous = progress.value
-        if (status().ready) progress.value = previous.copy(phase = RecoveryPhase.Ready, error = null)
-        else if (previous.phase == RecoveryPhase.Ready) progress.value = RecoveryState()
+        val current = status()
+        if (current.ready) progress.value = previous.copy(phase = RecoveryPhase.Ready, error = null)
+        else if (previous.phase == RecoveryPhase.Ready || (previous.error == "DEVICE_LOCKED" && current.unlocked)) {
+            progress.value = RecoveryState()
+        }
     }
 
     suspend fun await(userActivation: Boolean = false): String? {
@@ -89,7 +92,8 @@ internal class AccessibilityReadiness(
                 if (!userActivation) progress.value.error?.let { return it }
                 progress.value = RecoveryState(RecoveryPhase.Waiting, startedAt = now())
                 cycle = scope.async(start = CoroutineStart.LAZY) {
-                    val result = withTimeoutOrNull(29_000L) {
+                    val remaining = 29_000L - (now() - progress.value.startedAt)
+                    val result = withTimeoutOrNull(remaining) {
                         runCatchingCancellable { recover(userActivation, current.automatic) }
                     }?.getOrDefault("SERVICE_NOT_CONNECTED")
                     currentCoroutineContext().ensureActive()

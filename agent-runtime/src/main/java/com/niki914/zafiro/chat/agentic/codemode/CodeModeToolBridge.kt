@@ -57,7 +57,9 @@ internal object CodeModeToolBridge {
                 val decoded = content?.let { TextToolResultCodec.decode(it) }
                 val failureText = decoded?.payload?.takeIf { it.isNotBlank() }
                     ?: decoded?.message?.takeIf { it.isNotBlank() }
-                throw CodeModeToolException(failureText ?: content ?: outcome.message)
+                val detail = failureText ?: content ?: outcome.message
+                val code = decoded?.code?.takeIf { it.isNotBlank() && !detail.contains(it) }
+                throw CodeModeToolException(if (code == null) detail else "$code: $detail")
             }
 
             is ToolCallOutcome.Intercepted -> {

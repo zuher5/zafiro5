@@ -25,12 +25,9 @@ import com.niki914.zafiro.api.screen.VirtualDisplayContext
 import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.business.application.ApplicationService
-import com.niki914.zafiro.business.permission.Channel
-import com.niki914.zafiro.business.permission.Permission
-import com.niki914.zafiro.business.permission.PermissionManager
-import com.niki914.zafiro.business.permission.PermissionState
 import com.niki914.zafiro.chat.agentic.device.AppInfoProvider
 import com.niki914.zafiro.service.requireService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,37 +61,27 @@ internal class VirtualDisplayScreen(
 ) {
     private val _stage = MutableStateFlow<VirtualDisplayStage>(VirtualDisplayStage.AppPicker())
     val stage: StateFlow<VirtualDisplayStage> = _stage.asStateFlow()
-    private val _accessIssue = MutableStateFlow<String?>(null)
-    val accessIssue = _accessIssue.asStateFlow()
     private val launchGate = Mutex()
     @Volatile private var lease = ScreenLease(ownerConversationId, this)
     val ownerConversationId get() = lease.owner
     private var nodeGeneration = SystemAccessibilityDriver.generation.value
     val isAlive: Boolean get() = !frames.released && controller.isAlive
 
-    fun forAgent(caller: String?) = lease.takeIf { isAlive && (caller == null || caller == it.owner) }
+    fun forAgent(caller: String?) = lease.takeIf { isAlive && caller == it.owner }
 
     suspend fun transferTo(owner: String) = launchGate.withLock {
         lease.revoke()
         invalidateNodes()
-        clearAccessIssue()
         lease = ScreenLease(owner, this)
     }
 
-    fun clearAccessIssue() { _accessIssue.value = null }
-
     private suspend fun checkControl(): PhoneScreenDenial? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            ScreenAccessMonitor.report(ownerConversationId, "DISPLAY_TREE_UNSUPPORTED")
             return PhoneScreenDenial("DISPLAY_TREE_UNSUPPORTED", "Reading a virtual display requires Android 11 or newer.")
         }
-        _accessIssue.value = "CHECKING"
-        val denied = try {
-            access.prepare(PhoneScreenAccess.Need.VirtualControl)
-        } finally {
-            _accessIssue.compareAndSet("CHECKING", null)
-        }
+        val denied = access.prepare(PhoneScreenAccess.Need.VirtualControl)
         currentCoroutineContext().ensureActive()
-        _accessIssue.value = denied?.code
         if (denied != null) return denied
         if (!isAlive) return PhoneScreenDenial("DISPLAY_FAILED", "Virtual display disconnected.")
         val generation = SystemAccessibilityDriver.generation.value
@@ -218,6 +205,9 @@ internal class VirtualDisplayScreen(
         invalidateNodes()
         val result = try {
             controller.startApp(port.displayId, packageName)
+        } catch (cancelled: CancellationException) {
+            restoreStageAfterLaunchFailure(previous)
+            throw cancelled
         } finally {
             frames.endLaunch()
         }
@@ -290,12 +280,6 @@ internal fun virtualDisplaySize(
         VirtualDisplayOrientation.Portrait -> Triple(short, long, context.resources.configuration.densityDpi)
         VirtualDisplayOrientation.Landscape -> Triple(long, short, (short * 160 / 720).coerceAtLeast(120))
     }
-}
-
-internal suspend fun permissionGranted(permission: Permission): Boolean {
-    val manager = requireService<PermissionManager>()
-    if (manager.status(permission) == PermissionState.GRANTED) return true
-    return manager.request(permission, Channel.JUMP_SETTINGS).finalState == PermissionState.GRANTED
 }
 
 internal fun applicationContext(): Context = requireService<ApplicationService>().getApplication()

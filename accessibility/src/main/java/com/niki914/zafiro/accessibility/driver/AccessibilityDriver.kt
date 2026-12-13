@@ -23,6 +23,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
+enum class GestureOutcome { Completed, Rejected, Unverified }
+
 interface AccessibilityDriver {
     val isConnected: Boolean
 
@@ -35,7 +37,7 @@ interface AccessibilityDriver {
         endX: Float,
         endY: Float,
         duration: Long,
-    ): Boolean
+    ): GestureOutcome
 
     suspend fun takeScreenshot(displayId: Int): Bitmap?
 
@@ -146,10 +148,13 @@ object SystemAccessibilityDriver : AccessibilityDriver {
         endX: Float,
         endY: Float,
         duration: Long,
-    ): Boolean {
+    ): GestureOutcome {
         val service = serviceRef ?: run {
             Logger.w(TAG, "dispatchGesture failed: service not connected")
-            return false
+            return GestureOutcome.Rejected
+        }
+        if (displayId != Display.DEFAULT_DISPLAY && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return GestureOutcome.Rejected
         }
 
         val path = Path().apply {
@@ -165,26 +170,26 @@ object SystemAccessibilityDriver : AccessibilityDriver {
 
         val gesture = builder.build()
         val result = withTimeoutOrNull(GESTURE_TIMEOUT_MS) {
-            suspendCancellableCoroutine { cont ->
+            suspendCancellableCoroutine<GestureOutcome> { cont ->
                 val dispatched = service.dispatchGesture(
                     gesture,
                     object : AccessibilityService.GestureResultCallback() {
                         override fun onCompleted(gestureDescription: GestureDescription?) {
-                            if (cont.isActive) cont.resume(true)
+                            if (cont.isActive) cont.resume(GestureOutcome.Completed)
                         }
 
                         override fun onCancelled(gestureDescription: GestureDescription?) {
-                            if (cont.isActive) cont.resume(false)
+                            if (cont.isActive) cont.resume(GestureOutcome.Unverified)
                         }
                     },
                     null,
                 )
                 if (!dispatched && cont.isActive) {
-                    cont.resume(false)
+                    cont.resume(GestureOutcome.Rejected)
                 }
             }
         }
-        return result ?: false
+        return result ?: GestureOutcome.Unverified
     }
 
     override suspend fun takeScreenshot(displayId: Int): Bitmap? {

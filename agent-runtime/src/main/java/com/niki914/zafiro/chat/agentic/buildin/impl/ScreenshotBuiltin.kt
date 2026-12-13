@@ -64,9 +64,15 @@ class ScreenshotBuiltin : BuiltinTool() {
                 message = "Image codec is not available.",
             )
         return when (val ingested = codec.ingestBytes(frame.png, "image/png")) {
-            is IngestResult.Ok -> ingested.toImageToolResult(
-                message = "Screenshot captured: ${ingested.image.path}",
-            )
+            is IngestResult.Ok -> {
+                if (screens.get(id, callerConvId) !== screen) {
+                    return BuiltinToolResult.failure(
+                        code = SCREEN_UNAVAILABLE_IN_SESSION,
+                        message = "Display ownership changed during capture.",
+                    )
+                }
+                ingested.toImageToolResult(message = "Screenshot captured: ${ingested.image.path}")
+            }
             is IngestResult.Err -> {
                 val (code, message) = ingested.error.toToolError()
                 BuiltinToolResult.failure(code = code, message = message)

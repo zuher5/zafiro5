@@ -9,6 +9,7 @@ import com.niki914.logging.Logger
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.api.util.tryOrNull
 import com.niki914.zafiro.accessibility.driver.AccessibilityDriver
+import com.niki914.zafiro.accessibility.driver.GestureOutcome
 import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
 import com.niki914.zafiro.accessibility.shell.ShellPointerDriver
 import com.niki914.zafiro.accessibility.tree.DisplayNodeExtractor
@@ -185,10 +186,7 @@ open class A11yDisplayPort(
                 } else {
                     val rect = AndroidRect()
                     node.getBoundsInScreen(rect)
-                    val cx = rect.centerX().toFloat()
-                    val cy = rect.centerY().toFloat()
-                    driver.dispatchGesture(displayId, cx, cy, cx, cy, 100L) ||
-                            shell.tap(displayId, rect.centerX(), rect.centerY())
+                    return inject(PointerAction.Tap(rect.centerX(), rect.centerY()))
                 }
             }
             NodeAction.LongClick -> {
@@ -197,10 +195,7 @@ open class A11yDisplayPort(
                 } else {
                     val rect = AndroidRect()
                     node.getBoundsInScreen(rect)
-                    val cx = rect.centerX().toFloat()
-                    val cy = rect.centerY().toFloat()
-                    driver.dispatchGesture(displayId, cx, cy, cx, cy, 1500L) ||
-                            shell.swipe(displayId, rect.centerX(), rect.centerY(), rect.centerX(), rect.centerY(), 1500L)
+                    return inject(PointerAction.LongClick(rect.centerX(), rect.centerY()))
                 }
             }
             NodeAction.SetText -> {
@@ -212,11 +207,8 @@ open class A11yDisplayPort(
                 } else {
                     val rect = AndroidRect()
                     node.getBoundsInScreen(rect)
-                    val cx = rect.centerX().toFloat()
-                    val cy = rect.centerY().toFloat()
-                    val targetY = (cy - 200).coerceAtLeast(0f)
-                    driver.dispatchGesture(displayId, cx, cy, cx, targetY, 300L) ||
-                            shell.swipe(displayId, rect.centerX(), rect.centerY(), rect.centerX(), targetY.toInt(), 300L)
+                    val targetY = (rect.centerY() - 200).coerceAtLeast(0)
+                    return inject(PointerAction.Swipe(rect.centerX(), rect.centerY(), rect.centerX(), targetY, 300L))
                 }
             }
             NodeAction.ScrollBackward -> {
@@ -225,11 +217,8 @@ open class A11yDisplayPort(
                 } else {
                     val rect = AndroidRect()
                     node.getBoundsInScreen(rect)
-                    val cx = rect.centerX().toFloat()
-                    val cy = rect.centerY().toFloat()
-                    val targetY = cy + 200
-                    driver.dispatchGesture(displayId, cx, cy, cx, targetY, 300L) ||
-                            shell.swipe(displayId, rect.centerX(), rect.centerY(), rect.centerX(), targetY.toInt(), 300L)
+                    val targetY = rect.centerY() + 200
+                    return inject(PointerAction.Swipe(rect.centerX(), rect.centerY(), rect.centerX(), targetY, 300L))
                 }
             }
         }
@@ -239,7 +228,7 @@ open class A11yDisplayPort(
 
     override suspend fun inject(action: PointerAction): ActionStatus {
         val ok = when (action) {
-            is PointerAction.Tap -> gestureOrShell(
+            is PointerAction.Tap -> return gestureOrShell(
                 gesture = {
                     driver.dispatchGesture(
                         displayId,
@@ -252,7 +241,7 @@ open class A11yDisplayPort(
                 },
                 shell = { shell.tap(displayId, action.x, action.y) },
             )
-            is PointerAction.LongClick -> gestureOrShell(
+            is PointerAction.LongClick -> return gestureOrShell(
                 gesture = {
                     driver.dispatchGesture(
                         displayId,
@@ -267,7 +256,7 @@ open class A11yDisplayPort(
                     shell.swipe(displayId, action.x, action.y, action.x, action.y, 1500L)
                 },
             )
-            is PointerAction.Swipe -> gestureOrShell(
+            is PointerAction.Swipe -> return gestureOrShell(
                 gesture = {
                     driver.dispatchGesture(
                         displayId,
@@ -313,11 +302,16 @@ open class A11yDisplayPort(
     }
 
     private suspend fun gestureOrShell(
-        gesture: suspend () -> Boolean,
+        gesture: suspend () -> GestureOutcome,
         shell: suspend () -> Boolean,
-    ): Boolean {
-        if (gesture()) return true
-        return shell()
+    ): ActionStatus = when (gesture()) {
+        GestureOutcome.Completed -> ActionStatus.Done
+        GestureOutcome.Unverified -> ActionStatus.Failed("ACTION_UNVERIFIED")
+        GestureOutcome.Rejected -> when {
+            !driver.isConnected -> ActionStatus.Failed("SERVICE_NOT_CONNECTED")
+            shell() -> ActionStatus.Done
+            else -> ActionStatus.Failed("ACTION_FAILED")
+        }
     }
 
     override suspend fun show(target: ShowTarget): ShowStatus {

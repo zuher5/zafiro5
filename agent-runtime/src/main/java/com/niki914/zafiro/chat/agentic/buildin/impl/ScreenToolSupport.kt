@@ -108,7 +108,7 @@ internal fun resolveScreenOrFailure(
 ): Pair<Screen?, TextToolResult?> {
     val accessible = screens.get(id, callerConversationId)
     if (accessible != null) return accessible to null
-    val existsAnywhere = screens.get(id) != null
+    val existsAnywhere = screens.contains(id)
     val failure = if (existsAnywhere) {
         screenUnavailableInSession(id)
     } else {

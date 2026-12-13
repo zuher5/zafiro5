@@ -1,4 +1,4 @@
-// WHY: 保护：CodeMode 开关分流（含已缓存 MCP 与内联 CustomPy）、TurnPrefixComposer 命名空间签名去重、PromptComposer 静态分段及沙箱桥接策略（AgentTenantContext 透传、图片拒绝、store 重置、maxOutputTokens 截断落盘）。
+// 保护：CodeMode 工具桥接必须保留会话上下文和错误码，拒绝不支持的图片返回。
 package com.niki914.zafiro.chat
 
 import com.niki914.codemode.CodeModeCallStatus
@@ -21,6 +21,7 @@ import com.niki914.zafiro.chat.agentic.AgentTenantContext
 import com.niki914.zafiro.chat.agentic.PromptComposer
 import com.niki914.zafiro.chat.agentic.PromptComposerInput
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
+import com.niki914.zafiro.chat.agentic.buildin.TextToolResultCodec
 import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.NotifyBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ShellBuiltin
@@ -148,6 +149,26 @@ class CodeModeIntegrationTest {
         assertTrue(result.finalSystemPrompt.contains("## CodeMode"))
         assertFalse(result.finalSystemPrompt.contains("<custom_py_tools>"))
         assertFalse(result.finalSystemPrompt.contains("secret_py"))
+    }
+
+    @Test
+    fun screenFailureKeepsItsCodeWhenTheToolReturnsAPayload() = runTest {
+        val registry = DefaultToolRegistry()
+        registry.register(
+            ToolDescriptor(name = "screen_operation", description = "screen", kind = ToolKind.Local),
+            object : ToolExecutor {
+                override suspend fun execute(call: ToolCallContext): ToolCallOutcome {
+                    val result = TextToolResult.failure("ACTION_UNVERIFIED", "Interrupted", "Observe again")
+                    return ToolCallOutcome.Failure(message = "Interrupted", content = TextToolResultCodec.encode(result))
+                }
+                override fun onInterrupt(call: ToolCallContext) = ToolCallOutcome.Interrupted("stopped")
+            },
+        )
+        val tool = CodeModeToolCatalogAdapter.build(registry, { false }, null).tools.single()
+        val error = runCatching {
+            tool.execute(JsonObject(emptyMap()), CodeModeToolContext("screen_operation", 1))
+        }.exceptionOrNull() as CodeModeToolException
+        assertTrue(error.message.orEmpty().contains("ACTION_UNVERIFIED"))
     }
 
     @Test

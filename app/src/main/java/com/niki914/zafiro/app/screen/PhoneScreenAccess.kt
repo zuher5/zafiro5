@@ -8,8 +8,12 @@ import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.business.permission.Permission
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
+import com.niki914.zafiro.chat.agentic.currentAgentControl
+import com.niki914.zafiro.chat.agentic.currentAgentConversationId
 import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.service.requireService
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -21,19 +25,30 @@ open class PhoneScreenAccess {
     protected open suspend fun loadConsent() = ScreenAccessMonitor.ensureLoaded()
     protected open fun unlocked() = ScreenAccessMonitor.unlocked()
     protected open fun connected() = SystemAccessibilityDriver.isConnected
-    protected open suspend fun awaitConnection() = ScreenAccessMonitor.readiness.await()
+    protected open suspend fun awaitConnection() = ScreenAccessMonitor.waitForAccess(currentAgentConversationId())
 
     internal fun consented() = settings?.phoneUseConsentGranted?.value == true && unlocked()
     internal fun authorized() = consented() && connected() &&
         permissions.status(Permission.ACCESSIBILITY) == PermissionState.GRANTED
 
     private suspend fun askConsent(): ApprovalDecision =
-        findService<AgentControl>()?.decideApproval(ApprovalRequest.ScreenControlConsent)
+        (currentAgentControl() ?: findService<AgentControl>())?.decideApproval(ApprovalRequest.ScreenControlConsent)
             ?: ApprovalDecision.Deny
 
     enum class Need { Control, Capture, OpenApp, VirtualDisplay, VirtualImage, VirtualControl }
 
     open suspend fun prepare(need: Need): PhoneScreenDenial? {
+        val owner = currentAgentConversationId()
+        val denial = checkAccess(need)
+        currentCoroutineContext().ensureActive()
+        if (owner != null && (need == Need.Control || need == Need.Capture || need == Need.VirtualControl)) {
+            ScreenAccessMonitor.report(owner, denial?.code)
+            if (denial == null) currentAgentControl()?.let { ScreenAccessMonitor.watchTurn(owner, it) }
+        }
+        return denial
+    }
+
+    private suspend fun checkAccess(need: Need): PhoneScreenDenial? {
         loadConsent()
         if (!unlocked()) return denial("DEVICE_LOCKED")
         consentGate.withLock {
