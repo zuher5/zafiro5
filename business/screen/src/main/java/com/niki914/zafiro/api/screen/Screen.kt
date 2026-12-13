@@ -1,10 +1,5 @@
 package com.niki914.zafiro.api.screen
 
-/**
- * 一块可看、可点、可换内容的屏。
- *
- * 手机和虚拟屏的实现是 [DisplayScreen]。应用内浏览器的实现是 [BrowserScreen]。
- */
 interface Screen {
     val id: ScreenId
     val kind: ScreenKind
@@ -35,26 +30,26 @@ data class VirtualDisplayContext(
     val appName: String? = null,
 )
 
-/**
- * 屏的目录。进程内通过 `findService<Screens>()` 取得。
- *
- * `phone` 从目录诞生起就在。`open` 不接受手机。`close` 拒绝关掉手机。
- */
+// WHY: phone screen is built-in from startup; open() and close() both reject it.
 interface Screens {
     fun list(callerConversationId: String? = null): List<ScreenInfo>
 
     fun get(id: ScreenId, callerConversationId: String? = null): Screen?
 
-    suspend fun open(kind: OpenKind, ownerConversationId: String? = null): OpenResult
+    suspend fun open(
+        kind: OpenKind,
+        ownerConversationId: String? = null,
+        orientation: VirtualDisplayOrientation = VirtualDisplayOrientation.Portrait,
+    ): OpenResult
 
     suspend fun close(id: ScreenId, callerConversationId: String? = null): CloseResult
 
     suspend fun closeForConversation(conversationId: String): CloseResult =
         CloseResult.Rejected("UNKNOWN_SCREEN")
 
-    fun launchApp(id: ScreenId, packageName: String) {}
-
     fun bindForegroundConversation(conversationId: String?) {}
+
+    suspend fun transferVirtualScreen(fromConversationId: String, toConversationId: String) {}
 
     fun onConversationDestroyed(conversationId: String) {}
 
@@ -69,7 +64,7 @@ interface Screens {
     fun expandOverlay(conversationId: String?): Boolean = false
 }
 
-open class ScreenTreeUnavailable(message: String) : RuntimeException(message)
+open class ScreenTreeUnavailable(message: String, val code: String = "CAPTURE_FAILED") : RuntimeException(message)
 
 open class ScreenImageUnavailable(
     val code: String,

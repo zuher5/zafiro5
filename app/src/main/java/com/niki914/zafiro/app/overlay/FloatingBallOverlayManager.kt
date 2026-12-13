@@ -1,6 +1,7 @@
 // githooks:ignore-file file-token-limit
 package com.niki914.zafiro.app.overlay
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -28,6 +29,7 @@ import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalDecision
 import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.model.isRunning
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.api.text.PreviewMarkers
 import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.ui.model.ThemeController
@@ -42,26 +44,15 @@ import com.niki914.zafiro.remoteview.floatingball.FloatingBallState
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallTokens
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallViewModel
 import com.niki914.zafiro.repo.XRepo
-import com.niki914.zafiro.service.requireService
+import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/**
- * 悬浮球 WindowManager 承载管理器（三窗口分离与 MVI 解耦架构）。
- *
- * 核心设计：
- * - **三窗口分离（Three-Window Architecture）**：
- *   - [Ball Window]：专职小球常态、手势拖动与贴边淹没。终生尺寸固定 (50x50dp)，永远不做 Window Resize；
- *   - [Card Window]：专职卡片展开与收缩动效。终生尺寸固定 (182x118dp)，永远不做 Window Resize；
- *   - [Detail Window]：专职授权详情展示与点击空白外部关闭。全屏透明无黑底蒙层，基于卡片物理坐标向屏幕中心平滑扩张/收回。
- * - **零系统级 Resize 缺陷**：
- *   彻底绕过 Android 底层 SurfaceFlinger 从大到小裁切与移动时产生的左上角撕裂和位移补间；
- * - **MVI 状态机驱动（FloatingBallViewModel）**：
- *   小球、卡片、授权详情三窗口的业务交互逻辑统一收拢于 ViewModel，Overlay 管理器只专职负责 WindowManager 宿主。
- */
+// WHY: three constant-size WindowManager windows (ball, card, detail) avoid SurfaceFlinger resize tearing and tween artifacts.
+@SuppressLint("StaticFieldLeak")
 object FloatingBallOverlayManager {
 
     private const val TAG = "niki914_zafiro_FloatingBallOverlay"
@@ -76,7 +67,6 @@ object FloatingBallOverlayManager {
     private var lifecycleOwner: OverlayLifecycleOwner? = null
     private var viewModel: FloatingBallViewModel? = null
 
-    // 悬浮球状态代理（读 MVI UiState）
     val ballState: FloatingBallState
         get() = viewModel?.uiStateFlow?.value?.ballState ?: FloatingBallState.Collapsed
     val dockSide: DockSide
@@ -86,7 +76,6 @@ object FloatingBallOverlayManager {
     val yRatio: Float
         get() = viewModel?.uiStateFlow?.value?.yRatio ?: INITIAL_Y_RATIO
 
-    // 授权状态
     val activeApprovalRequest: ApprovalRequest?
         get() = viewModel?.uiStateFlow?.value?.approvalRequest
     private var activeApprovalCont: CancellableContinuation<ApprovalDecision>? = null
@@ -154,7 +143,6 @@ object FloatingBallOverlayManager {
                 (FloatingBallTokens.leftAnchorX * density).toInt()
             }
 
-            // 1. 小球窗口 LayoutParams (尺寸由规范锁定)
             val ballLp = WindowManager.LayoutParams(
                 ballWidthPx,
                 ballHeightPx,
@@ -169,7 +157,6 @@ object FloatingBallOverlayManager {
                 windowAnimations = 0
             }
 
-            // 2. 卡片窗口 LayoutParams (尺寸由规范锁定)
             val cardLp = WindowManager.LayoutParams(
                 cardWidthPx,
                 cardHeightPx,
@@ -196,7 +183,7 @@ object FloatingBallOverlayManager {
 
             val approver = FloatingBallApprover()
             floatingBallApprover = approver
-            val agentControl = runCatching { requireService<AgentControl>() }.getOrNull()
+            val agentControl = findService<AgentControl>()
             agentControl?.addApprover(approver)
 
             lateinit var ballLayout: FloatingBallTouchLayout
@@ -230,7 +217,7 @@ object FloatingBallOverlayManager {
                         }
 
                         FloatingBallEffect.RequestStopAgent -> {
-                            runCatching { requireService<AgentControl>() }.getOrNull()?.stop()
+                            findService<AgentControl>()?.stop()
                         }
 
                         FloatingBallEffect.LaunchApp -> {
@@ -246,8 +233,6 @@ object FloatingBallOverlayManager {
 
             owner.lifecycleScope.launch {
                 agentControl?.status?.collect { state ->
-                    // 末轮结局与「结局到达时是否自动展开」全部交给 ViewModel：
-                    // 自动展开策略只存在于状态机一处，不在这里另开一套判断。
                     vmInstance.sendIntent(
                         FloatingBallIntent.UpdateAgentStatus(
                             preview = when (state) {
@@ -271,7 +256,6 @@ object FloatingBallOverlayManager {
                 }
             }
 
-            // --- A. 小球窗口挂载 ---
             ballLayout = FloatingBallTouchLayout(
                 context = appContext,
                 wm = wm,
@@ -332,6 +316,7 @@ object FloatingBallOverlayManager {
                     ) {
                         FloatingBallCollapsedBall(
                             onClick = {
+                                Metrics.featureUse("floating_ball")
                                 vmInstance.sendIntent(FloatingBallIntent.RequestExpand)
                             },
                         )
@@ -341,7 +326,6 @@ object FloatingBallOverlayManager {
             ballLayout.addView(ballComposeView)
             ballRootView = ballLayout
 
-            // --- B. 卡片窗口挂载 ---
             cardLayout = FloatingCardTouchLayout(
                 context = appContext,
                 wm = wm,
@@ -374,7 +358,7 @@ object FloatingBallOverlayManager {
                     }
                 },
             ).apply {
-                visibility = View.GONE // 初始隐藏
+                visibility = View.GONE
                 setViewTreeLifecycleOwner(owner)
                 setViewTreeSavedStateRegistryOwner(owner)
                 setViewTreeViewModelStoreOwner(owner)
@@ -443,7 +427,6 @@ object FloatingBallOverlayManager {
             cardRootView = cardLayout
 
             try {
-                // ballLayout 在下，cardLayout 在上
                 wm.addView(ballLayout, ballLp)
                 wm.addView(cardLayout, cardLp)
                 Logger.i(TAG, "FloatingBall 2 windows added to WindowManager (ball, card)")
@@ -457,7 +440,7 @@ object FloatingBallOverlayManager {
     fun dismiss() {
         mainHandler.post {
             floatingBallApprover?.let { approver ->
-                runCatching { requireService<AgentControl>() }.getOrNull()?.removeApprover(approver)
+                findService<AgentControl>()?.removeApprover(approver)
             }
             floatingBallApprover = null
             resolveApproval(ApprovalDecision.Abstain)
@@ -513,9 +496,7 @@ object FloatingBallOverlayManager {
         val cardXDp = (cardLayout.cardX / density).dp
         val cardYDp = (cardLayout.cardY / density).dp
 
-        // 注意：Window 2（cardLayout）先保持 VISIBLE 垫底，绝不提前隐藏！
-        // 等待 Window 3 首帧真实绘制完毕（onFirstFrameReady）后再交接隐藏，杜绝开窗闪烁
-
+        // WHY: keep cardLayout visible underneath until detail window renders its first frame to prevent flicker.
         val detailLp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -566,7 +547,6 @@ object FloatingBallOverlayManager {
                             }
                         },
                         onFirstFrameReady = {
-                            // Window 3 首帧真实绘制完毕（且与卡片完全重叠），此时让底层卡片隐藏
                             cardRootView?.visibility = View.INVISIBLE
                         },
                         onCollapseFinished = {

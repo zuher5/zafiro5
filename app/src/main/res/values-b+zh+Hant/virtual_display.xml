@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">螢幕控制</string>
+    <string name="vd_shizuku_ready">Shizuku 已連線</string>
+    <string name="vd_shizuku_off">啟動 Shizuku</string>
+    <string name="vd_agent">允許助手控制螢幕</string>
+    <string name="vd_auto">啟用並自動恢復無障礙服務</string>
+    <string name="vd_auto_info">使用 Shizuku 立即啟用 Zafiro，並在連線中斷時嘗試恢復。在系統設定中關閉服務後，自動恢復會停止。</string>
+    <string name="vd_phone_use_desc">經你同意後，助手可透過無障礙服務讀取螢幕並操作應用程式。</string>
+    <string name="vd_landscape">新虛擬螢幕使用橫向</string>
+    <string name="vd_disconnected">無障礙服務未連線</string>
+    <string name="vd_attempt">正在重新連接無障礙服務 · %1$d/2</string>
+    <string name="vd_reactivate">重新啟用</string>
+    <string name="vd_retry">再試一次</string>
+    <string name="vd_overlay_ready">已允許浮動預覽</string>
+    <string name="vd_old_android">讀取虛擬螢幕需要 Android 11 或更新版本。</string>
+    <string name="vd_locked">請解鎖裝置後繼續。</string>
+    <string name="vd_open_failed">無法在此裝置上開啟此頁面。</string>
+    <string name="vd_check">檢查連線</string>
+    <string name="vd_access_off">無障礙已關閉。仍可手動操作虛擬螢幕。</string>
+    <string name="vd_access_wait">無障礙已啟用，正在等待服務連線。</string>
+    <string name="vd_access_ready">無障礙服務已連線，可以讀取畫面元素。</string>
+    <string name="vd_access_settings">開啟無障礙設定</string>
+    <string name="vd_agent_consent">允許助理開啟應用程式、擷取畫面並控制螢幕。讀取介面元素和執行操作需要無障礙服務。浮動預覽和指標需要懸浮視窗權限。</string>
+    <string name="vd_shizuku_denied">請在 Shizuku 授權 Zafiro。</string>
+    <string name="vd_shizuku_bind">無法連線至 Shizuku 虛擬螢幕服務。</string>
+    <string name="vd_connection_lost">虛擬螢幕連線中斷，請重新開啟虛擬螢幕。</string>
+    <string name="vd_overlay_required">請允許顯示在其他應用程式上層以顯示預覽。</string>
+    <string name="vd_back_failed">無法在此虛擬螢幕上返回。</string>
+</resources>

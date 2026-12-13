@@ -14,9 +14,6 @@ import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.niki914.zafiro.app.R
 
-/**
- * 文件的粗粒度分类（带实心图标与多语言类型说明）。
- */
 enum class HomeChatFileCategory(
     val icon: ImageVector,
     @param:StringRes val labelRes: Int,
@@ -47,7 +44,7 @@ enum class HomeChatFileCategory(
         private val VIDEO_EXTENSIONS =
             setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "wmv")
         private val IMAGE_EXTENSIONS =
-            setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "ico", "heic", "heif", "tiff")
+            setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "ico", "heic", "heif", "tiff")
         private val ARCHIVE_EXTENSIONS =
             setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "jar", "iso")
 
@@ -68,9 +65,6 @@ enum class HomeChatFileCategory(
     }
 }
 
-/**
- * 文件名中间截断函数，确保无论文件名多长，文件扩展名永远可见。
- */
 fun formatFileNameMiddleTruncated(name: String, maxChars: Int): String {
     val clean = name.trimEnd('/')
     if (clean.length <= maxChars) return clean

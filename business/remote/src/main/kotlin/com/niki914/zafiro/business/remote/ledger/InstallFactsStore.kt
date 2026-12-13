@@ -7,13 +7,9 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/** schema §8：遥测文件放在 `filesDir` 下的这个目录，只有主进程读写。 */
+// WHY: telemetry files live under filesDir/telemetry and are read/written only by the main process.
 internal const val TELEMETRY_DIRECTORY_NAME = "telemetry"
 
-/**
- * 把 [InstallFacts] 写成 `install.json`。
- * 文件里的安装戳和这次的 `firstInstallTime` 不同时，清空整个遥测目录再写入。
- */
 internal class InstallFactsStore(private val directory: File) {
     private val file = File(directory, INSTALL_FILE_NAME)
 
@@ -125,6 +121,7 @@ internal class InstallFactsStore(private val directory: File) {
             .put("first_channel", facts.firstChannel)
             .put("first_version_code", version ?: JSONObject.NULL)
             .put("install_day", facts.installDay)
+            .put("install_id", facts.installId.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
             .toString()
     }
 
@@ -133,12 +130,18 @@ internal class InstallFactsStore(private val directory: File) {
             val obj = JSONObject(text)
             val version = obj.getInt("v")
             if (version != InstallFacts.VERSION) return null
+            val rawInstallId = if (obj.has("install_id") && !obj.isNull("install_id")) {
+                obj.optString("install_id").takeIf { InstallFacts.isValidInstallId(it) }.orEmpty()
+            } else {
+                ""
+            }
             InstallFacts(
                 v = version,
                 installStampMs = obj.getLong("install_stamp_ms"),
                 firstChannel = obj.getString("first_channel"),
                 firstVersionCode = if (obj.isNull("first_version_code")) null else obj.getInt("first_version_code"),
                 installDay = obj.getString("install_day"),
+                installId = rawInstallId,
             )
         } catch (_: JSONException) {
             null

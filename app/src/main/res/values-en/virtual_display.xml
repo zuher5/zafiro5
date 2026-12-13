@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">Screen control</string>
+    <string name="vd_shizuku_ready">Shizuku connected</string>
+    <string name="vd_shizuku_off">Start Shizuku</string>
+    <string name="vd_agent">Allow agent control</string>
+    <string name="vd_auto">Activate and recover Accessibility</string>
+    <string name="vd_auto_info">Use Shizuku to enable Zafiro now and reconnect if the service loses its connection. Turning it off in Android stops automatic recovery.</string>
+    <string name="vd_phone_use_desc">Accessibility lets the agent read the screen and interact with apps after you give consent.</string>
+    <string name="vd_landscape">Landscape for new virtual displays</string>
+    <string name="vd_disconnected">Accessibility is disconnected</string>
+    <string name="vd_attempt">Reconnecting Accessibility · %1$d/2</string>
+    <string name="vd_reactivate">Activate again</string>
+    <string name="vd_retry">Try again</string>
+    <string name="vd_overlay_ready">Floating preview allowed</string>
+    <string name="vd_old_android">Reading virtual displays requires Android 11 or later.</string>
+    <string name="vd_locked">Unlock your device to continue.</string>
+    <string name="vd_open_failed">Could not open this page on your device.</string>
+    <string name="vd_check">Check connection</string>
+    <string name="vd_access_off">Accessibility is off. Manual control still works.</string>
+    <string name="vd_access_wait">Accessibility is on. Waiting for the service to connect.</string>
+    <string name="vd_access_ready">Accessibility is connected and can read screen elements.</string>
+    <string name="vd_access_settings">Open Accessibility settings</string>
+    <string name="vd_agent_consent">Allow the agent to open apps, take screenshots and control the screen. Reading elements and performing actions require Accessibility. The floating preview and pointer need permission to display over other apps.</string>
+    <string name="vd_shizuku_denied">Allow Zafiro in Shizuku.</string>
+    <string name="vd_shizuku_bind">Could not connect to the Shizuku display service.</string>
+    <string name="vd_connection_lost">Connection lost. Open the virtual display again.</string>
+    <string name="vd_overlay_required">Allow display over other apps to show the preview.</string>
+    <string name="vd_back_failed">Back is unavailable on this virtual display.</string>
+</resources>

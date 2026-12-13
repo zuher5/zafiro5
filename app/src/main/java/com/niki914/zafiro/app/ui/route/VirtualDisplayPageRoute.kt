@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.ui.route
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -13,14 +14,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.niki914.uikit.infra.component.SettingsListItem
+import com.niki914.uikit.control.ZafiroSwitch
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.uikit.screen.ReportTitleBarCollapsed
 import com.niki914.uikit.screen.zafiroScreenTopPadding
 import com.niki914.uikit.scroll.rememberZafiroOverscrollController
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.screen.VirtualDisplayAppPicker
+import com.niki914.zafiro.app.ui.content.DisplayConnectionDialog
 import com.niki914.zafiro.app.ui.helper.ZafiroToast
+import com.niki914.zafiro.app.ui.model.DisplayConnectionIntent
+import com.niki914.zafiro.app.ui.model.DisplayConnectionViewModel
+import com.niki914.zafiro.app.ui.model.displayError
 import com.niki914.zafiro.app.ui.model.VirtualDisplayEffect
 import com.niki914.zafiro.app.ui.model.VirtualDisplayIntent
 import com.niki914.zafiro.app.ui.model.VirtualDisplayViewModel
@@ -32,6 +40,9 @@ internal fun VirtualDisplayPageRoute(
     onBack: () -> Unit,
 ) {
     val viewModel = pageViewModel<VirtualDisplayViewModel>()
+    val connection = pageViewModel<DisplayConnectionViewModel>()
+    val connectionState by connection.uiStateFlow.collectAsState()
+    DisplayConnectionDialog(connection)
     val uiState by viewModel.uiStateFlow.collectAsState()
     val gridState = rememberLazyGridState()
     val overscrollController = rememberZafiroOverscrollController()
@@ -47,7 +58,8 @@ internal fun VirtualDisplayPageRoute(
             when (effect) {
                 VirtualDisplayEffect.CreatedAndClose -> onBack()
                 is VirtualDisplayEffect.Failed -> {
-                    ZafiroToast.show(R.string.ui_virtual_display_create_failed)
+                    ZafiroToast.show(displayError(effect.code))
+                    if (effect.code.startsWith("SHIZUKU_")) connection.sendIntent(DisplayConnectionIntent.Open)
                 }
             }
         }
@@ -62,6 +74,24 @@ internal fun VirtualDisplayPageRoute(
         isLoading = uiState.isLoadingApps,
         enabled = !uiState.isCreating,
         loadingPackageName = uiState.creatingPackageName,
+        header = {
+            Column {
+                SettingsListItem(
+                    title = stringResource(R.string.vd_connection),
+                    summary = stringResource(connectionState.summary),
+                    enabled = !uiState.isCreating,
+                    isStandaloneCard = true,
+                    showChevron = true,
+                    onClick = { connection.sendIntent(DisplayConnectionIntent.Open) },
+                )
+                SettingsListItem(
+                    title = stringResource(R.string.vd_landscape),
+                    enabled = !uiState.isCreating,
+                    trailingContent = { ZafiroSwitch(checked = connectionState.landscape, onCheckedChange = null) },
+                    onClick = { connection.sendIntent(DisplayConnectionIntent.Orientation) },
+                )
+            }
+        },
         gridState = gridState,
         overscrollController = overscrollController,
         compact = false,

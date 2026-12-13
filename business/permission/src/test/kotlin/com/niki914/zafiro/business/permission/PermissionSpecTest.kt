@@ -4,9 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/**
- * 版本分叉的唯一真相表。纯数据，不碰 Android 框架（权限名按字面钉住，与 ShellGrants 的命令同口径）。
- */
 class PermissionSpecTest {
 
     private fun mechanism(permission: Permission, api: Int) =
@@ -56,6 +53,16 @@ class PermissionSpecTest {
                 mechanism(Permission.OVERLAY, api)
             )
             assertEquals(GrantMechanism.Accessibility, mechanism(Permission.ACCESSIBILITY, api))
+        }
+    }
+
+    @Test
+    fun `battery optimization does not change with api`() {
+        for (api in listOf(26, 28, 34)) {
+            assertEquals(
+                GrantMechanism.BatteryOptimization,
+                mechanism(Permission.BATTERY_OPTIMIZATION, api),
+            )
         }
     }
 

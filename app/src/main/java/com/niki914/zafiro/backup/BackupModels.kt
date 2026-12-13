@@ -2,7 +2,6 @@ package com.niki914.zafiro.backup
 
 import kotlinx.serialization.json.JsonElement
 
-/** 界面上可勾选的组。一组对应一个或多个分区，选中则整组分区都在包里。 */
 enum class BackupGroup(val id: String) {
     Tools("tools"),
     Skills("skills"),
@@ -11,6 +10,7 @@ enum class BackupGroup(val id: String) {
     ExecutionRules("execution_rules"),
     TakeoverRules("takeover_rules"),
     MaskingRules("masking_rules"),
+    Hooks("hooks"),
     ;
 
     companion object {
@@ -18,10 +18,6 @@ enum class BackupGroup(val id: String) {
     }
 }
 
-/**
- * 包内分区。列表用 [Apply.Items]；偏好和单值文档只用 [Apply.Overwrite]。
- * 同时含列表和单值字段的分区，单值字段另标 [singletonApply]。
- */
 enum class BackupPartition(
     val id: String,
     val group: BackupGroup,
@@ -142,6 +138,14 @@ enum class BackupPartition(
         listKey = "rules",
         honorsExplicitEmpty = true,
     ),
+    Hooks(
+        id = "hooks",
+        group = BackupGroup.Hooks,
+        apply = Apply.Items,
+        singletonApply = null,
+        listKey = null,
+        honorsExplicitEmpty = true,
+    ),
     MaskingRules(
         id = "masking_rules",
         group = BackupGroup.MaskingRules,
@@ -181,10 +185,6 @@ enum class SecretsMode(val wire: String) {
     }
 }
 
-/**
- * 搬家文件和日后的应用前快照共用这一请求。
- * 两者的差别只在 [includeSecrets]。
- */
 data class BackupRequest(
     val groups: Set<BackupGroup>,
     val includeSecrets: Boolean = false,
@@ -222,7 +222,11 @@ data class SkillSnapshot(
     val bundledSkillMd: ByteArray? = null,
 )
 
-/** 导出时的全量读数。未选中的组不会写入包，但读数可以先备齐。 */
+data class HookSuiteSnapshot(
+    val name: String,
+    val files: Map<String, ByteArray>,
+)
+
 data class BackupSnapshot(
     val appStateJson: String = "{}",
     val uiStylesJson: String = """{"overrides":{}}""",
@@ -239,6 +243,7 @@ data class BackupSnapshot(
     val maskingRulesJson: String = """{"rules":[]}""",
     val skillsStatusJson: String = """{"enabled":{}}""",
     val skills: List<SkillSnapshot> = emptyList(),
+    val hooks: List<HookSuiteSnapshot> = emptyList(),
     val conversations: List<ConversationBackup> = emptyList(),
     val entries: List<EntryBackup> = emptyList(),
     val readImage: (String) -> ByteArray? = { null },

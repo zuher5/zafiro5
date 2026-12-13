@@ -15,14 +15,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            // 真机都是 arm64；x86_64 模拟器在各模块的 debug 构建里追加
+            // WHY: release targets arm64 physical devices; x86_64 is debug-only for emulators.
             abiFilters += "arm64-v8a"
         }
     }
     buildTypes {
         debug {
             ndk {
-                abiFilters += "x86_64"   // 模拟器调试
+                abiFilters += "x86_64"
             }
         }
     }
@@ -46,15 +46,16 @@ dependencies {
     implementation(project(":xposed-api"))
     implementation(project(":libs:logging"))
     implementation(project(":libs:okia"))
+    implementation(project(":libs:codemode"))
     implementation(project(":libs:libterm-runtime"))
     implementation(project(":business:api"))
     implementation(project(":business:screen"))
     implementation(project(":business:permission"))
     implementation(project(":business:notification"))
+    implementation(project(":business:files"))
     implementation(project(":xsettings"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-    implementation("com.hashsequence:coil-resvg-android:1.1.2")
     implementation("io.modelcontextprotocol:kotlin-sdk-server:0.14.0")
     implementation("io.ktor:ktor-server-cio:3.5.1")
 
@@ -62,8 +63,6 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.mockito:mockito-core:5.10.0")
 }
-
-// ---- Python host-side tests ----
 
 val testPythonRuntime by tasks.registering(Exec::class) {
     group = "verification"

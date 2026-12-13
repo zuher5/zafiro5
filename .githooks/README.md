@@ -28,12 +28,12 @@ git config core.hooksPath .githooks
 
 ## 规则分类全集 (Taxonomy)
 
-全体系规则按领域关注点划分为五大类，共 14 条规则：
+全体系规则按领域关注点划分为五大类，共 22 条规则：
 
 ```
                        ┌── Concurrency (monitor-lock)
                        ├── Coroutine & Exception (uncancellable-run-catching, bare-catch)
-                       ├── Service Lookup (run-catching-require-service)
+                       ├── Service Lookup (run-catching-require-service, ctor-service-default, eager-service-member)
     1. safety ─────────┼── Logging API (log-api)
                        └── Log Tag Prefix (log-tag)
 
@@ -41,13 +41,17 @@ git config core.hooksPath .githooks
                        ├── Settings Row Joint (settings-item-divider -> SettingsConnectedGroup)
                        └── Copywriting & Punctuations (verbose-ui)
 
-    3. hygiene ────────┬── Narrative Legacy Comments (legacy-comment)
+    3. hygiene ────────┬── No Comments by Default (no-comment -> // WHY:)
+                       ├── Narrative Legacy Comments (legacy-comment)
                        └── Inline Fully Qualified Names (inline-fqn)
 
     4. i18n ───────────┬── Strings Alignment (strings-alignment 键集合一致性)
+                       ├── Language UI Registration (language-ui-registration 语种注册同步)
                        └── ContentDescription I18n (content-description-i18n 禁多语言资源)
 
-    5. architecture ─── File Token & Size Budget (file-token-limit 5k tokens 限制)
+    5. architecture ───┬── File Token & Size Budget (file-token-limit 5k tokens 限制)
+                       ├── Store Backup Pairing (store-backup-pairing 备份映射对齐)
+                       └── Directory Entropy Guard (dir-file-count, dir-nesting-depth, module-file-count)
 ```
 
 ### 规则分类明细表
@@ -57,17 +61,25 @@ git config core.hooksPath .githooks
 | **`safety`** (安全规范) | `monitor-lock` | **阻断** | 禁止使用 `synchronized(...)` / `@Synchronized`，改用 `Mutex` 或协程 |
 | | `uncancellable-run-catching` | **阻断** | 禁止调用标准库 `runCatching` / `mapCatching`（会生吞取消），一律改用 `runCatchingCancellable` |
 | | `run-catching-require-service` | **阻断** | 禁止使用 `runCatching` 包裹 `requireService`，可选服务统一改用 `findService<T>()` |
+| | `ctor-service-default` | 警告 | 构造器参数默认值里不要调用 `requireService/findService`，改在成员 getter 或函数体内调用 |
+| | `eager-service-member` | 警告 | 类成员属性不要在构造期急切调用 `requireService/findService`，改用 `get()` 惰性属性 |
 | | `bare-catch` | 警告 | 不写裸 `catch (e: Throwable)` / `catch (e: Exception)`，改用 `runCatchingCancellable` / `tryOrNull` 或捕获具体受检异常 |
 | | `log-api` | **阻断** | 禁止使用 `android.util.Log`、`println` / `print` / `System.out`，一律走 `com.niki914.logging.Logger` |
 | | `log-tag` | 警告 | 日志 TAG 必须以 `niki914_zafiro_<ClassName>` 开头 |
 | **`ui`** (界面与文案) | `rounded-corner-shape` | **阻断** | 禁止使用原生 `RoundedCornerShape`，项目要求统一使用 G2 连续圆角（`G2FieldShape` / `G2CardShape` / `G2BubbleShape`） |
 | | `settings-item-divider` | **阻断** | 禁止 `app/src/main` 业务页手写 `SettingsItemDivider`。设置行改用 `SettingsConnectedGroup`。`ui-kit`、`preview/` 和 `*Preview.kt` 不在范围内 |
 | | `verbose-ui` | 警告 | 检测中文 UI 文案中的分号与解释性括号。文案必须简洁专业、拒绝话痨：去掉多余括号解释，分号精简为短句或改用换行 |
-| **`hygiene`** (代码整洁) | `legacy-comment` | 警告 | 注释只描述代码**现在**是什么样，不描述“曾经/不再/修复了什么”（如“不再走旧路径”是不合格的） |
+| **`hygiene`** (代码整洁) | `no-comment` | **阻断** | 默认禁止 `.kt`/`.kts`/`.py`/`.sh`/`pre-commit` 的注释、KDoc 与 Python docstring；非显而易见的外部约束/不变量用 `// WHY:` 或 `# WHY:`，工具豁免用 `githooks:ignore` / `ktlint` / `noinspection` / `noqa` / `type: ignore` / `pragma:` |
+| | `legacy-comment` | 警告 | 注释只描述代码**现在**是什么样，不描述“曾经/不再/修复了什么”（`WHY:` 内同样受检） |
 | | `inline-fqn` | 警告 | 用到的类要 `import`，不内联写全限定名（同名类刻意消歧义除外） |
 | **`i18n`** (多语言资源) | `strings-alignment` | **阻断** | 以 `values/strings.xml` 为唯一锚点，所有支持语种严格对齐键集合，缺失或多出未定义 Key 均阻断 |
+| | `language-ui-registration` | **阻断** | 多语言资源目录与 `ThemeSettingsContent.kt` 语言选项保持双向同步 |
 | | `content-description-i18n` | **阻断** | 禁止 `contentDescription` 适配多语言资源（如 `stringResource`）或非英文文案，统一使用纯英文硬编码或 null |
 | **`architecture`** (工程架构) | `file-token-limit` | **阻断** | 限制单文件上限为 5,000 Tokens（20,000 字节），防止大文件导致 AI Agent 注意力衰减与合并冲突 |
+| | `store-backup-pairing` | **阻断** | 新增持久化 `StoreDescriptor` 时需在 `BackupStore` 声明备份映射或显式豁免 |
+| | `dir-file-count` | 警告 | 单目录源文件数上限 12 个（staged / worktree 仅检查新增/重命名触及目录） |
+| | `dir-nesting-depth` | 警告 | 源码目录相对基础包嵌套上限 4 层 |
+| | `module-file-count` | 警告 | 单模块源集文件数上限 80 个 |
 
 ---
 
@@ -75,10 +87,10 @@ git config core.hooksPath .githooks
 
 确有必要放行时，无需关停检查，在源码中添加放行标记即可：
 
-### 1. Kotlin 代码放行 (`.kt`)
+### 1. 代码放行 (`.kt` / `.kts` / `.py` / `.sh`)
 
 ```kotlin
-// 行级放行：写在违规行的同一行，或紧贴其上的上一行
+// 行级放行：写在违规行的同一行，或紧贴其上的上一行（Python/Shell 使用 # githooks:ignore）
 synchronized(lock) { swap() } // githooks:ignore monitor-lock 需要与回调原子交换
 
 // 文件级放行：写在文件任意位置（推荐首部）
@@ -158,12 +170,14 @@ python3 .githooks/test_check_tokens.py                          # 历史单测�
 │   ├── models.py               # Rule, Finding, Severity, Category 基础模型
 │   └── reporter.py             # 终端格式化、自适应列宽动态统计表
 ├── checks/                     # 各分类规则执行器
-│   ├── code_rules.py           # 11 条 Kotlin 代码规范与正则检查
+│   ├── code_rules.py           # 13 条 Kotlin 代码规范与注释检查
+│   ├── dir_rules.py            # 目录文件数、包嵌套深度与模块体量检查
 │   ├── strings_rules.py        # 多语言 XML 严格对齐与 UI 文案话痨检查
 │   └── tokens_rules.py         # 5,000 Tokens 单文件上限与拆分建议
 └── tests/                      # 纯函数单元测试集
     ├── test_cli.py
     ├── test_code_rules.py
+    ├── test_dir_rules.py
     ├── test_strings_rules.py
     └── test_tokens_rules.py
 ```

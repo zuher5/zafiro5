@@ -207,7 +207,7 @@
     <string name="ui_settings_about_telemetry_title">診断と使用状況</string>
     <string name="ui_settings_about_telemetry_summary">匿名の診断データを送信して安定性向上を支援</string>
     <string name="ui_settings_about_telemetry_dialog_title">診断と使用状況</string>
-    <string name="ui_settings_about_telemetry_dialog_text">匿名の診断とパフォーマンスデータを送信し、問題のトラブルシューティングと安定性の向上を支援します。\n\n個人データ、会話内容、機密認証情報は一切収集しません。</string>
+    <string name="ui_settings_about_telemetry_dialog_text">サンドボックス内のランダムなインストールIDを使用し、問題のトラブルシューティングと安定性向上のため、匿名の診断・パフォーマンス・機能設定の利用統計を送信します。\n\n個人データ、会話内容、カスタム名、機密認証情報は一切収集しません。</string>
     <string name="ui_settings_about_telemetry_dialog_positive">ドキュメントを表示</string>
     <string name="ui_settings_about_telemetry_dialog_negative">完了</string>
     <string name="ui_settings_about_version">バージョン</string>
@@ -230,8 +230,6 @@
     <string name="ui_settings_storage_error_clear_failed">削除に失敗しました：%1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">開発中の機能です</string>
-    <string name="ui_todo_page_description">今後のバージョンで対応予定です。お楽しみに。</string>
     <string name="unsaved_changes_dialog_title">未保存の変更があります</string>
     <string name="unsaved_changes_dialog_text">終了してもよろしいですか？</string>
     <string name="unsaved_changes_dialog_fields_prefix">以下の変更が保存されていません：</string>
@@ -252,6 +250,7 @@
     <string name="ui_settings_configure_error_required">必須項目を入力してください</string>
     <string name="ui_settings_configure_error_name_duplicate">この設定名は既に存在します。別の名前を試してください</string>
     <string name="ui_settings_configure_error_proxy_invalid">プロキシアドレスが有効な URI ではありません</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">ヘッダー名または値に無効な文字が含まれています</string>
     <string name="ui_settings_mcp_config">MCP 設定</string>
 
     <!-- Context Injection -->
@@ -329,6 +328,10 @@
     <string name="screen_control_consent_body">Zafiro が画面を操作するには次の権限が必要です：\n1. ユーザー補助サービス：UI の読み取りとタップの実行\n2. 他のアプリの上に重ねて表示：ポインターインジケーターの表示\n\nこの後、システムの許可ダイアログや設定画面が表示される場合があります。</string>
     <string name="screen_control_consent_agree">同意</string>
     <string name="screen_control_consent_deny">拒否</string>
+    <string name="app_patch_consent_title">動的フックへの同意</string>
+    <string name="app_patch_consent_body">あなたの依頼により、エージェントはコードを作成し、システムアプリや Zafiro 自身を含む任意のアプリに動的フックを注入します。\n\n誤ったフックは、端末が起動できなくなる、再起動ループに陥る、データが失われる原因になります。自己責任です。文鎮化しても責任を負いません。まず重要なデータをバックアップしてください。\n\nフックは、LSPosed マネージャーで対象アプリのスコープを有効にした後にのみ反映されます。問題が起きた場合は LSPosed セーフモードで復旧してください。</string>
+    <string name="app_patch_consent_agree">同意</string>
+    <string name="app_patch_consent_deny">拒否</string>
     <string name="execution_rules_field_patterns">ルール</string>
     <string name="execution_rules_field_patterns_hint">例：\brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">1行につき1つのキーワードまたは正規表現を入力します。いずれかにマッチした場合、そのコマンドをブロックします。</string>
@@ -825,4 +828,48 @@
     <string name="masking_rules_error_delete_failed">マスキングルールの削除に失敗しました：%1$s</string>
     <string name="masking_rules_delete_dialog_title">マスキングルールの削除</string>
     <string name="masking_rules_delete_dialog_text">マスキングルール「%1$s」を削除してもよろしいですか？この操作は取り消せません。</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">サンドボックス内で JavaScript を実行してツールを連携し、機能を段階的に探索します</string>
+    <string name="mcp_service_tool_screen_operation_title">画面操作</string>
+    <string name="mcp_service_tool_screen_operation_summary">1つの画面を読み取り、タップ・スクロール・入力する</string>
+    <string name="mcp_service_tool_open_title">開く</string>
+    <string name="mcp_service_tool_open_summary">インストール済みアプリまたはURIを1つの画面で開く</string>
+    <string name="mcp_service_tool_screens_title">画面</string>
+    <string name="mcp_service_tool_screens_summary">画面の一覧・オープン・クローズ</string>
+    <string name="mcp_service_tool_screenshot_title">スクリーンキャプチャ</string>
+    <string name="mcp_service_tool_screenshot_summary">視覚確認用に画面イメージを取得</string>
+    <string name="mcp_service_tool_find_installed_apps_title">インストール済みアプリを検索</string>
+    <string name="mcp_service_tool_find_installed_apps_summary">デバイス上のインストール済みパッケージを照会</string>
+    <string name="mcp_service_tool_load_skill_title">スキルを読み込み</string>
+    <string name="mcp_service_tool_load_skill_summary">スキルの手順とドキュメントを読み取る</string>
+    <string name="mcp_service_tool_notify_title">システム通知</string>
+    <string name="mcp_service_tool_notify_summary">Androidステータスバーに通知を投稿</string>
+    <string name="mcp_service_tool_view_image_title">画像を表示</string>
+    <string name="mcp_service_tool_view_image_summary">ストレージから画像ファイルを読み取り確認する</string>
+    <string name="mcp_service_tool_memory_title">エージェントメモリ</string>
+    <string name="mcp_service_tool_memory_summary">永続メモリの事実を保存・呼び出し</string>
+    <string name="mcp_service_tool_shell_title">Shell</string>
+    <string name="mcp_service_tool_shell_summary">ローカルAndroid永続Shell環境</string>
+    <string name="mcp_service_tool_ssh_title">SSH</string>
+    <string name="mcp_service_tool_ssh_summary">リモートSSH永続ターミナル</string>
+    <string name="mcp_service_tool_execute_python_title">Pythonを実行</string>
+    <string name="mcp_service_tool_execute_python_summary">Pythonプロセスで任意のPythonコードを実行</string>
+    <string name="mcp_service_tool_py_meta_tools_title">Pythonメタツール</string>
+    <string name="mcp_service_tool_py_meta_tools_summary">カスタムPythonツールを動的に登録・管理</string>
+    <string name="mcp_service_custom_py_tool_fallback_summary">カスタムPythonツール</string>
+    <string name="mcp_service_codemode_warning_title">CodeMode 有効化の警告</string>
+    <string name="mcp_service_codemode_warning_message">CodeMode を外部 MCP クライアントに公開すると、サンドボックススクリプト経由で MCP Service で無効になっている他のツールが間接的に呼び出される可能性があります。それでも有効にしますか？</string>
+    <string name="mcp_service_codemode_warning_confirm">有効にする</string>
+    <string name="ui_settings_section_extensions">拡張機能</string>
+    <string name="ui_settings_hook">フック</string>
+    <string name="ui_settings_hook_summary">Agent が作成したフックを管理</string>
+    <string name="ui_backup_group_hooks">フック</string>
+    <string name="hook_page_description">フックを管理します。</string>
+    <string name="hook_page_empty_description">フックはまだありません。チャットで Agent に作成を依頼してください。</string>
+    <string name="hook_loading">フックを読み込み中…</string>
+    <string name="hook_save_failed">保存に失敗しました：%1$s</string>
+    <string name="hook_status_tripped">停止中</string>
+    <string name="hook_talk_to_agent">削除、リセット、コード変更はチャットで Agent に依頼してください。</string>
+    <string name="hook_cleanup_failed">保存しましたが、配置ファイルが完全に削除できず、有効なままの可能性があります。</string>
 </resources>

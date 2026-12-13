@@ -13,15 +13,13 @@ import com.niki914.uikit.infra.component.settings.SettingsSectionSpec
 import com.niki914.uikit.infra.component.settings.SettingsSpecPageContent
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.ui.model.DisplayConnectionIntent
+import com.niki914.zafiro.app.ui.model.DisplayConnectionViewModel
 import com.niki914.zafiro.app.ui.model.GeneralSettingsIntent
 import com.niki914.zafiro.app.ui.model.GeneralSettingsViewModel
 import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
 
-/**
- * General Settings：悬浮与通知、对话与交互 2 个分组。
- * 容器使用 SettingsSpecPageContent + GroupedCard，开关状态由 ViewModel 驱动。
- */
 private const val FLOATING_BALL_NAV_ROW_ID = "general.floating_ball_nav"
 private const val RESIDENT_NOTIFICATION_ROW_ID = "general.resident_notification"
 private const val TURN_NOTIFICATION_ROW_ID = "general.turn_notification"
@@ -38,6 +36,9 @@ fun GeneralSettingsContent(
     onPush: (ZafiroPage) -> Unit = {},
 ) {
     val uiState by viewModel.uiStateFlow.collectAsState()
+    val connection = pageViewModel<DisplayConnectionViewModel>()
+    val connectionState by connection.uiStateFlow.collectAsState()
+    DisplayConnectionDialog(connection)
 
     LaunchedEffect(Unit) {
         viewModel.sendIntent(GeneralSettingsIntent.Load)
@@ -46,11 +47,15 @@ fun GeneralSettingsContent(
     val spec = SettingsPageSpec(
         description = null,
         sections = listOf(
-            // 分组 1：悬浮与通知
             SettingsSectionSpec(
                 title = stringResource(R.string.ui_settings_general_group_floating_notification),
                 layout = SettingsSectionLayout.GroupedCard,
                 rows = listOf(
+                    SettingsRowSpec.Navigation(
+                        id = "general.display_connection",
+                        title = stringResource(R.string.vd_connection),
+                        summary = stringResource(connectionState.summary),
+                    ),
                     SettingsRowSpec.Navigation(
                         id = FLOATING_BALL_NAV_ROW_ID,
                         title = stringResource(R.string.ui_settings_general_floating_ball),
@@ -70,7 +75,6 @@ fun GeneralSettingsContent(
                     ),
                 ),
             ),
-            // 分组 3：对话与交互
             SettingsSectionSpec(
                 title = stringResource(R.string.ui_settings_general_group_conversation),
                 layout = SettingsSectionLayout.GroupedCard,
@@ -99,7 +103,6 @@ fun GeneralSettingsContent(
                     ),
                 ),
             ),
-            // 分组 4：运行与控制已迁至独立页（RuntimeControl）
         ),
     )
 
@@ -109,6 +112,7 @@ fun GeneralSettingsContent(
             when (action) {
                 is SettingsRowAction.Navigate ->
                     when (action.id) {
+                        "general.display_connection" -> connection.sendIntent(DisplayConnectionIntent.Open)
                         FLOATING_BALL_NAV_ROW_ID -> onPush(FloatingBallSettingsPage)
                     }
 

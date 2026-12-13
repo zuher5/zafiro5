@@ -11,13 +11,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 
-/**
- * 账页状态机。
- *
- * 一天一页。`prev_*` 在开页时写入，之后不重算。
- * 删过账页的日期记在 `deleted_days`，还在删除记忆窗口内就不给这一天开新页。
- * 发送前先落盘。磁盘失败只记日志，内存停在上一份已经落盘的状态。
- */
+// WHY: prev_* is written once at page open; deleted_days blocks reopening deleted days within the retention window.
 internal class Ledger(
     private val clock: Clock,
     private val store: LedgerStore,
@@ -54,6 +48,14 @@ internal class Ledger(
         mutex.withLock {
             val current = ready() ?: return@withLock
             val next = reduceDayCustom(current, today(), key, value, versionCode)
+            if (next != current) persist(next)
+        }
+    }
+
+    suspend fun setDayCustomMax(key: String, value: Int, versionCode: Int) {
+        mutex.withLock {
+            val current = ready() ?: return@withLock
+            val next = reduceDayCustomMax(current, today(), key, value, versionCode)
             if (next != current) persist(next)
         }
     }
@@ -221,7 +223,6 @@ private fun reduceMark(state: LedgerState, day: LocalDate, versionCode: Int): Le
     return rollBack(state, day, versionCode)
 }
 
-/** 回拨超过契约天数：清空最近活跃日，删掉这一天之后和保留期之外的页。已有账页则复用；删除记忆里有这一天则不记。 */
 private fun rollBack(state: LedgerState, day: LocalDate, versionCode: Int): LedgerState {
     val base = trimDeleted(state, day)
     val oldest = day.minusDays(TelemetryContract.LIMIT_CLIENT_RETENTION_PAST_DAYS.toLong())
@@ -361,6 +362,24 @@ private fun reduceDayCustom(
     )
 }
 
+private fun reduceDayCustomMax(
+    state: LedgerState,
+    day: LocalDate,
+    key: String,
+    value: Int,
+    versionCode: Int,
+): LedgerState {
+    val marked = reduceMark(state, day, versionCode)
+    val page = marked.pages.find { it.day == day } ?: return marked
+    val existing = (page.custom[key] as? CustomValue.Num)?.value
+    if (existing != null && existing >= value) return marked
+    val nextCustom = page.custom + (key to CustomValue.Num(value))
+    val updated = page.copy(custom = nextCustom, rev = page.rev + 1)
+    return marked.copy(
+        pages = marked.pages.map { if (it.dayKey == page.dayKey) updated else it },
+    )
+}
+
 private fun prune(state: LedgerState, today: LocalDate): LedgerState {
     val base = trimDeleted(state, today)
     val oldest = today.minusDays(TelemetryContract.LIMIT_CLIENT_RETENTION_PAST_DAYS.toLong())
@@ -425,10 +444,7 @@ private fun dropPages(state: LedgerState, dayKeys: Collection<String>): LedgerSt
     )
 }
 
-/**
- * 停用时清掉还没确认的页，并把这些页计入 `dropped_days`。
- * `last_active` 保留，所以停用当天不会再开一页。
- */
+// WHY: keeps last_active so disabling telemetry does not reopen a page on the same day.
 private fun clearPending(state: LedgerState): LedgerState {
     var dropped = state.droppedDays
     val removed = ArrayList<LocalDate>()

@@ -1,6 +1,8 @@
 package com.niki914.zafiro.chat.agentic
 
 import com.niki914.zafiro.chat.ResolvedTools
+import com.niki914.zafiro.chat.ToolRegistrySynchronizer
+import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.settings.model.RuntimeLlmConfig
 import com.niki914.zafiro.settings.model.RuntimeSkillMetadata
 
@@ -27,8 +29,6 @@ class PromptComposer {
         return PromptComposeResult(finalSystemPrompt = finalSystemPrompt)
     }
 
-    // --- Stable tier: identity, tools, skills, guidance (cacheable across turns) ---
-
     private fun buildStableTier(input: PromptComposerInput): String {
         val identity = input.additionalInstructions.trim().ifBlank { DEFAULT_AGENT_IDENTITY }
         val envBlock = renderEnvironmentBlock(input.sandboxPaths)
@@ -46,8 +46,6 @@ class PromptComposer {
         ).joinToString(separator = "\n\n")
     }
 
-    // --- Volatile tier: memory snapshot (per-session) ---
-
     private fun buildVolatileTier(input: PromptComposerInput): String? {
         val items = input.memoryItems.map(String::trim).filter(String::isNotBlank)
         if (items.isEmpty()) return null
@@ -56,17 +54,49 @@ class PromptComposer {
         return "$separator\nMEMORY\n$separator\n$content"
     }
 
-    // --- Tool context ---
-
     private fun renderToolContext(
         tools: ResolvedTools,
     ): String? {
+        val codeModeEnabled = tools.builtinTools.any { it.name == CodeModeBuiltin.NAME }
+        if (codeModeEnabled) {
+            val directBuiltins = tools.builtinTools
+                .map { it.name }
+                .filter { it !in ToolRegistrySynchronizer.COLLAPSED_BUILTIN_NAMES }
+            val collapsedBuiltins = tools.builtinTools
+                .map { it.name }
+                .filter { it in ToolRegistrySynchronizer.COLLAPSED_BUILTIN_NAMES }
+                .distinct()
+                .sorted()
+            val builtinBlock = renderNameBlock("builtin_tools", directBuiltins)
+            val codemodeBlock = renderCodeModeSection(collapsedBuiltins)
+            val blocks = listOfNotNull(builtinBlock, codemodeBlock)
+            if (blocks.isEmpty()) return null
+            return "## Tool Context\n\n${blocks.joinToString(separator = "\n\n")}"
+        }
+
         val blocks = listOfNotNull(
             renderNameBlock("builtin_tools", tools.builtinTools.map { it.name }),
             renderNameBlock("custom_py_tools", tools.customPyTools.map { it.name }),
         )
         if (blocks.isEmpty()) return null
         return "## Tool Context\n\n${blocks.joinToString(separator = "\n\n")}"
+    }
+
+    private fun renderCodeModeSection(collapsedBuiltins: List<String>): String {
+        return buildString {
+            appendLine("## CodeMode")
+            appendLine()
+            appendLine(
+                "Additional tools are collapsed inside `codemode` only to keep the tool schema compact — this is not an access restriction. " +
+                    "Knowing a tool's exact name and schema, from the native list or from `api(...)` discovery, is enough to call it either natively or inside codemode as `tools.<name>(args)`. " +
+                    "Use `await api(...)` inside `codemode` to discover signatures before calling:"
+            )
+            if (collapsedBuiltins.isNotEmpty()) {
+                appendLine("- Built-in tools (call directly as `tools.<name>(args)`): ${collapsedBuiltins.joinToString(", ")}")
+            }
+            appendLine("- Custom Python tools: discover with `api(\"custom_py\")`, call directly as `tools.<name>(args)`")
+            append("- MCP server tools (`mcp__<server>` namespaces): `api(\"mcp__<server>\")`")
+        }
     }
 
     private fun renderNameBlock(tag: String, names: List<String>): String? {
@@ -78,8 +108,6 @@ class PromptComposer {
             postfix = "\n</$tag>",
         ) { "- $it" }
     }
-
-    // --- Skill context ---
 
     private fun renderSkillContext(skills: List<RuntimeSkillMetadata>): String? {
         val entries = skills
@@ -119,9 +147,6 @@ class PromptComposer {
         }
     }
 
-    // --- Environment block ---
-
-    /** 私有存储路径提示块：告诉 Agent 这些目录可自由读写，零权限。 */
     private fun renderEnvironmentBlock(paths: Set<String>): String? {
         if (paths.isEmpty()) return null
         val pathList = paths.sorted().joinToString("\n") { "- $it" }
@@ -137,8 +162,6 @@ class PromptComposer {
         }
     }
 
-    // --- Helpers ---
-
     private fun hasBuiltinTool(input: PromptComposerInput, name: String): Boolean {
         return input.tools.builtinTools.any { it.name == name }
     }
@@ -148,8 +171,6 @@ class PromptComposer {
                 input.tools.customPyTools.isNotEmpty() ||
                 input.tools.mcpServers.any { it.enabled }
     }
-
-    // --- Guidance constants ---
 
     companion object {
         fun buildMemoryItems(config: RuntimeLlmConfig): List<String> {
@@ -192,7 +213,7 @@ class PromptComposer {
                     "what you would do or end your turn with a promise of future action.\n" +
                     "- Never run high-privilege, intrusive, or diagnostic commands (e.g., root scans, " +
                     "system state checks) unless the user explicitly requests them.\n" +
-                    "- MUST pass a `ui_intent` argument (2-6 words, user's language) displayed on the UI. Use a neutral, tenseless phrase (e.g. \"Check disk usage\", \"搜索错误日志\", \"检查微信是否安装\")."
+                    "- MUST pass a `ui_intent` argument (2-6 words, user's language) displayed on the UI. Use a neutral, tenseless phrase (e.g. \"Check disk usage\", \"搜索错误日志\", \"Vérifiez si WeChat est installé\")."
 
         internal const val HARNESS_RULES_GUIDANCE =
             "# Harness rules (configurable in Zafiro settings. MUST subject to user confirmation.)\n" +
@@ -200,27 +221,23 @@ class PromptComposer {
                     "- Redaction: Sensitive values (API keys, secrets) in context or tool outputs are masked as `{{KIND_N}}`. Treat placeholders as opaque values."
 
         internal const val MEMORY_GUIDANCE =
-            "You have persistent memory across sessions. Save durable facts using the memory " +
-                    "tool: user preferences, environment details, tool quirks, and stable conventions. " +
-                    "Memory is injected into every turn, so keep it compact and focused on facts that " +
-                    "will still matter later.\n" +
-                    "Prioritize what reduces future user steering — the most valuable memory is one " +
-                    "that prevents the user from having to correct or remind you again. " +
-                    "User preferences and recurring corrections matter more than procedural task details.\n" +
-                    "Do NOT save task progress, session outcomes, completed-work logs, or temporary TODO " +
-                    "state to memory; use conversation history to recall those from past interactions. " +
-                    "Specifically: do not record PR numbers, issue numbers, commit SHAs, 'fixed bug X', " +
-                    "'submitted PR Y', 'Phase N done', file counts, or any artifact that will be stale " +
-                    "in 7 days. If a fact will be stale in a week, it does not belong in memory. " +
-                    "If you've discovered a new way to do something, solved a problem that could be " +
-                    "necessary later, save it as a skill with python — write a SKILL.md under " +
-                    "the skills directory (see the skill-creator skill).\n" +
-                    "Write memories as declarative facts, not instructions to yourself. " +
-                    "'User prefers concise responses' ✓ — 'Always respond concisely' ✗. " +
-                    "'Project uses pytest with xdist' ✓ — 'Run tests with pytest -n 4' ✗. " +
-                    "Imperative phrasing gets re-read as a directive in later sessions and can " +
-                    "cause repeated work or override the user's current request. Procedures and " +
-                    "workflows belong in skills, not memory."
+            "You have persistent memory, carried across sessions and loaded " +
+                    "into each new session's context. " +
+                    "Skills come first: when you learn something while doing a task — a " +
+                    "procedure, a pitfall, or the user's preferences and corrections " +
+                    "for that kind of work — save it in a SKILL.md under the skills " +
+                    "directory using the write/edit/execute_python/shell " +
+                    "(see the skill-creator skill), " +
+                    "where it loads only when relevant. " +
+                    "Memory is the narrow exception for durable facts that apply to EVERY " +
+                    "session regardless of task: who the user is, language preferences, environment details, " +
+                    "tool quirks, and standing conventions with no task home. " +
+                    "Write entries as declarative facts, not instructions to yourself: " +
+                    "'User prefers concise responses' ✓ — 'Always respond concisely' ✗ " +
+                    "(imperative phrasing gets re-read as a directive in later sessions " +
+                    "and can override the user's current request). " +
+                    "A fact stale within a week belongs in session history; " +
+                    "procedures and workflows belong in skills."
 
         internal const val SKILLS_GUIDANCE =
             "# Skills\n" +
@@ -232,6 +249,6 @@ class PromptComposer {
                     "to do, because the skill defines how it should be done here.\n" +
                     "load_skill returns the skill's SKILL.md content; if it exceeds the limit, " +
                     "the result ends with the absolute path to the file — use shell to read " +
-                    "the full content from there."
+                    "the full content from there. A loaded skill whose content is in your context needs no second load, work from that copy"
     }
 }

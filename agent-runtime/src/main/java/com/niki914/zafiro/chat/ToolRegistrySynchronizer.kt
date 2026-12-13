@@ -5,28 +5,30 @@ import com.niki914.okia.mcp.McpServer
 import com.niki914.okia.mcp.McpTransport
 import com.niki914.okia.tooling.DefaultToolRegistry
 import com.niki914.okia.tooling.ToolDescriptor
+import com.niki914.okia.tooling.ToolExposure
 import com.niki914.okia.tooling.ToolKind
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.chat.agentic.LocalToolExecutor
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
+import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
+import com.niki914.zafiro.chat.agentic.codemode.CodeModeRuntime
+import com.niki914.zafiro.chat.agentic.codemode.CodeModeSessionContext
 
-/**
- * OKIA 工具注册表同步与管理。
- *
- * 维护本地工具（builtin + py）在 OKIA ToolRegistry 中的注册与生命周期，
- * 支持回合内动态注册自定义 py 工具，以及 MCP 服务器数据结构的转换与签名计算。
- */
 internal class ToolRegistrySynchronizer(
     private val tenantId: String = "",
     private val conversationIdProvider: (() -> String?)? = null,
     private val agentControlProvider: (() -> AgentControl?)? = null,
     private val currentTools: () -> ResolvedTools?,
 ) {
-    private companion object {
+    companion object {
         const val LOG_TAG = "niki914_zafiro_ToolRegistrySynchronizer"
+        val COLLAPSED_BUILTIN_NAMES = setOf("notify", "view_image", "ssh", "py_meta_tools", "app_patch")
     }
 
     val toolRegistry: ToolRegistry = DefaultToolRegistry()
+
+    val codeModeRuntime: CodeModeRuntime = CodeModeRuntime()
 
     val inlineCustomPyTools = mutableMapOf<String, LocalTool.Py>()
 
@@ -37,18 +39,26 @@ internal class ToolRegistrySynchronizer(
         tenantId = tenantId,
         conversationIdProvider = conversationIdProvider,
         agentControlProvider = agentControlProvider,
+        codeModeContextProvider = {
+            CodeModeSessionContext(
+                runtime = codeModeRuntime,
+                toolRegistry = toolRegistry,
+                isCustomPyTool = ::isCustomPyTool,
+            )
+        },
     )
+
+    fun isCodeModeEnabled(tools: ResolvedTools? = currentTools()): Boolean {
+        return tools?.builtinTools?.any { it.name == CodeModeBuiltin.NAME } == true
+    }
 
     fun reset() {
         toolRegistry.snapshot().forEach { toolRegistry.remove(it.descriptor.wireName) }
         inlineCustomPyTools.clear()
     }
 
-    /**
-     * 全量重建本地工具注册：registry 中所有 Local 工具先移除（含 inline 的），
-     * 再注册当前 resolved 的 enabled 工具。
-     */
     fun syncLocalTools(tools: ResolvedTools) {
+        val codeModeEnabled = isCodeModeEnabled(tools)
         toolRegistry.snapshot()
             .map { it.descriptor }
             .filter { it.kind is ToolKind.Local }
@@ -58,12 +68,20 @@ internal class ToolRegistrySynchronizer(
                 is LocalTool.Builtin -> tool.tool.inputSchemaJson
                 is LocalTool.Py -> tool.inputSchemaJson
             }
+            val exposure = when {
+                !codeModeEnabled -> ToolExposure.Direct
+                tool is LocalTool.Py -> ToolExposure.Collapsed
+                tool.name == CodeModeBuiltin.NAME -> ToolExposure.ModelOnly
+                tool.name in COLLAPSED_BUILTIN_NAMES -> ToolExposure.Collapsed
+                else -> ToolExposure.Direct
+            }
             toolRegistry.register(
                 ToolDescriptor(
                     name = tool.name,
                     description = tool.description,
                     inputSchemaJson = inputSchemaJson,
                     kind = ToolKind.Local,
+                    exposure = exposure,
                 ),
                 localToolExecutor,
             )
@@ -71,16 +89,27 @@ internal class ToolRegistrySynchronizer(
         inlineCustomPyTools.clear()
     }
 
-    /**
-     * py_meta_tools write 成功且 enabled 的回合内注册（D20）：立即注册进 registry。
-     */
+    fun syncMcpToolExposure(exposure: ToolExposure) {
+        toolRegistry.snapshot()
+            .filter { it.descriptor.kind is ToolKind.Mcp && it.descriptor.exposure != exposure }
+            .forEach { registered ->
+                toolRegistry.register(
+                    registered.descriptor.copy(exposure = exposure),
+                    registered.executor,
+                )
+            }
+    }
+
+    // WHY: registers newly written enabled custom Python tools immediately so they are callable within the same turn.
     fun registerCustomPyToolNow(tool: LocalTool.Py) {
+        val exposure = if (isCodeModeEnabled()) ToolExposure.Collapsed else ToolExposure.Direct
         toolRegistry.register(
             ToolDescriptor(
                 name = tool.name,
                 description = tool.description,
                 inputSchemaJson = tool.inputSchemaJson,
                 kind = ToolKind.Local,
+                exposure = exposure,
             ),
             localToolExecutor,
         )
@@ -90,7 +119,19 @@ internal class ToolRegistrySynchronizer(
         )
     }
 
-    /** McpServerDefinition.Http → OKIA McpServer（字段一一对应，T2b）。 */
+    fun isCustomPyTool(name: String): Boolean {
+        return name in inlineCustomPyTools || currentTools()?.customPyTools?.any { it.name == name } == true
+    }
+
+    fun classifyToolForTelemetry(name: String): String {
+        if (name in BuiltinToolRegistry.defaultNames) return name
+        if (name.startsWith("mcp__") || toolRegistry.find(name)?.descriptor?.kind is ToolKind.Mcp) {
+            return "mcp"
+        }
+        if (isCustomPyTool(name)) return "custom_py"
+        return "other"
+    }
+
     fun toOkiaMcpServers(servers: List<McpServerDefinition>): List<McpServer> {
         return servers.mapNotNull { server ->
             when (server) {
@@ -105,7 +146,6 @@ internal class ToolRegistrySynchronizer(
         }
     }
 
-    /** 服务器配置签名：对 McpServerDefinition.Http（name/url/headers/enabled）确定性序列化。 */
     fun mcpServersSignature(servers: List<McpServerDefinition>): String {
         return servers
             .sortedBy { it.name }

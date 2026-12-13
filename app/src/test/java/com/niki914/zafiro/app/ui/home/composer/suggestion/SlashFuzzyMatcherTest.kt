@@ -91,7 +91,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun findSlashTrigger_ignoresMidSentenceCursor() {
-        // Cursor in middle of existing skill should not trigger
         assertNull(findSlashTrigger("/skill:phone-use", 4))
         assertNull(findSlashTrigger("帮我用 /p 打开应用", 7))
     }
@@ -109,7 +108,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun replacement_cleansTrailingQueryWithoutDuplicatingLastChar() {
-        // Given text is "/ph" and cursor at end (3)
         val text = "/ph"
         val trigger = findSlashTrigger(text, 3)
         assertNotNull(trigger)
@@ -119,7 +117,6 @@ class SlashFuzzyMatcherTest {
         val replacement = "/skill:phone-use "
         val result = before + replacement + after
 
-        // Must be "/skill:phone-use ", NOT "/skill:phone-use h"
         assertEquals("/skill:phone-use ", result)
     }
 
@@ -140,7 +137,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun match_wordBoundaryAcronymMatchesPuToPhoneUse() {
-        // '/pu' should match 'p'hone-'u'se via acronym/word boundary
         val result = SlashFuzzyMatcher.match("pu", sampleSkills)
         val ids = result.map { it.id }
         assertTrue(ids.contains("phone-use"))
@@ -149,7 +145,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun match_subsequenceMatchesPo() {
-        // '/po' should match 'p'h'o'ne-use and 'p'yth'o'n
         val result = SlashFuzzyMatcher.match("po", sampleSkills)
         val ids = result.map { it.id }
         assertTrue(ids.contains("phone-use"))
@@ -240,37 +235,41 @@ class SlashFuzzyMatcherTest {
     }
 
     @Test
-    fun builtinSlashCommand_findMatchesExactAndIgnoresCaseAndWhitespace() {
+    fun builtinSlashCommand_findMatchesExactCommands() {
         assertEquals(BuiltinSlashCommand.NewSession, BuiltinSlashCommand.find("/new"))
-        assertEquals(BuiltinSlashCommand.NewSession, BuiltinSlashCommand.find("  /new  "))
-        assertEquals(BuiltinSlashCommand.NewSession, BuiltinSlashCommand.find("/NEW"))
         assertEquals(BuiltinSlashCommand.Compact, BuiltinSlashCommand.find("/compact"))
-        assertEquals(BuiltinSlashCommand.Compact, BuiltinSlashCommand.find("  /compact  "))
-        assertEquals(BuiltinSlashCommand.Compact, BuiltinSlashCommand.find("/COMPACT"))
+        assertEquals(BuiltinSlashCommand.VirtualDisplay, BuiltinSlashCommand.find("/vd"))
+    }
+
+    @Test
+    fun builtinSlashCommand_findTrimsAndIgnoresCase() {
+        assertEquals(BuiltinSlashCommand.NewSession, BuiltinSlashCommand.find("  /NEW  "))
+    }
+
+    @Test
+    fun builtinSlashCommand_findIgnoresNonExactInput() {
         assertNull(BuiltinSlashCommand.find("sentence /new"))
         assertNull(BuiltinSlashCommand.find("/other"))
     }
 
     @Test
-    fun match_builtinCommandsMatchedByPrefixAndKeywords() {
+    fun match_builtinCommands_reachableBySingleLetterPrefix() {
         val candidates = BuiltinSlashCommand.ALL.map { it.toSuggestion() }
+        assertTrue(SlashFuzzyMatcher.match("n", candidates).map { it.id }.contains("new"))
+        assertTrue(SlashFuzzyMatcher.match("c", candidates).map { it.id }.contains("compact"))
+    }
 
-        val newResult = SlashFuzzyMatcher.match("n", candidates)
-        assertEquals(listOf("new"), newResult.map { it.id })
+    @Test
+    fun match_builtinCommands_reachableByChineseKeywords() {
+        val candidates = BuiltinSlashCommand.ALL.map { it.toSuggestion() }
+        assertTrue(SlashFuzzyMatcher.match("新", candidates).map { it.id }.contains("new"))
+        assertTrue(SlashFuzzyMatcher.match("压", candidates).map { it.id }.contains("compact"))
+    }
 
-        val compactResult = SlashFuzzyMatcher.match("c", candidates)
-        assertEquals(listOf("compact"), compactResult.map { it.id })
-
-        val chineseNewResult = SlashFuzzyMatcher.match("新", candidates)
-        assertEquals(listOf("new"), chineseNewResult.map { it.id })
-
-        val chineseCompactResult = SlashFuzzyMatcher.match("压", candidates)
-        assertEquals(listOf("compact"), chineseCompactResult.map { it.id })
-
-        val exactCompact = SlashFuzzyMatcher.match("compact", candidates)
-        assertEquals(listOf("compact"), exactCompact.map { it.id })
-
-        val exactNew = SlashFuzzyMatcher.match("new", candidates)
-        assertEquals(listOf("new"), exactNew.map { it.id })
+    @Test
+    fun match_builtinCommands_exactQueryRanksExactCommandFirst() {
+        val candidates = BuiltinSlashCommand.ALL.map { it.toSuggestion() }
+        assertEquals("compact", SlashFuzzyMatcher.match("compact", candidates).firstOrNull()?.id)
+        assertEquals("new", SlashFuzzyMatcher.match("new", candidates).firstOrNull()?.id)
     }
 }

@@ -15,9 +15,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/**
- * 可用模型来源。
- */
 enum class AvailableModelSource(val wireId: String) {
     Custom("custom"),
     Remote("remote");
@@ -29,51 +26,63 @@ enum class AvailableModelSource(val wireId: String) {
     }
 }
 
-/**
- * 可用模型项。
- */
 data class AvailableModelItem(
     val id: String,
     val source: AvailableModelSource = AvailableModelSource.Custom,
 )
 
-/**
- * 一份 Saved Configuration（完整可切换的 LLM 接入配置）。
- * 包含可选的独立 prompt（留空则回退至 [LlmConfigsDocument.prompt] 全局提示词）；
- * proxy 属于网络接入层，随配置走。
- */
 data class SavedLlmConfig(
     val id: String,
     val name: String,
     val provider: String,
     val endpoint: String,
     val apiKey: String,
-    /** 当前应用生效的模型 ID（持久化键名保持 model）。 */
     val model: String,
-    /** 该配置下保存的可用模型列表（含用户添加与云端拉取的项）。 */
     val availableModels: List<AvailableModelItem> = emptyList(),
-    /** LlmProtocol.wireId；空串 = 未设置，运行时回落默认协议。 */
     val protocol: String,
-    /** 视觉模型开关（图片输入支持），默认关。 */
     val supportsImages: Boolean = false,
-    /** 独立 system prompt；空串 = 未设置，运行时回落全局提示词。 */
     val prompt: String = "",
     val proxy: String,
-    /** ThinkingLevel.wireValue；空串 = 不发送思考字段（Provider 默认行为）。 */
     val thinkingLevel: String = "",
-    /** 单次输出上限（max_output_tokens / max_tokens）；落盘原始文本（支持 1M/200k）。
-     *  空串/旧格式的 0/缺键 = 未设置，由 gateway 落云端或默认值。 */
     val maxTokensText: String = "",
-    /** 上下文窗口（Composer 环的分母）；落盘原始文本。空串/旧格式的 0/缺键 = 未设置。 */
     val contextWindowText: String = "",
+    val headers: Map<String, String> = emptyMap(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
 )
 
-/**
- * llm.saved_configs store 的文档结构：
- * {"active_id": "...", "prompt": "全局 system prompt", "configs": [...]}
- */
+internal object LlmConfigSanitizer {
+    fun sanitizeApiKey(raw: String): String {
+        return raw.replace("\r", "").replace("\n", "").trim()
+    }
+
+    fun sanitizeEndpoint(raw: String): String {
+        return raw.replace("\r", "").replace("\n", "").trim().trimEnd('/')
+    }
+
+    fun isValidHeaderName(name: String): Boolean {
+        if (name.isEmpty()) return false
+        return name.all { ch -> ch in '\u0021'..'\u007e' }
+    }
+
+    fun isValidHeaderValue(value: String): Boolean {
+        return value.all { ch -> ch == '\t' || ch in '\u0020'..'\u007e' || ch in '\u0080'..'\u00ff' }
+    }
+
+    fun sanitizeHeaders(raw: Map<String, String>): Map<String, String> {
+        if (raw.isEmpty()) return emptyMap()
+        val byLowerKey = linkedMapOf<String, Pair<String, String>>()
+        for ((rawKey, rawValue) in raw) {
+            val key = rawKey.replace("\r", "").replace("\n", "").trim()
+            val value = rawValue.replace("\r", "").replace("\n", "").trim()
+            if (isValidHeaderName(key) && isValidHeaderValue(value)) {
+                byLowerKey[key.lowercase()] = key to value
+            }
+        }
+        return byLowerKey.values.toMap()
+    }
+}
+
 data class LlmConfigsDocument(
     val activeId: String? = null,
     val prompt: String = "",
@@ -170,8 +179,8 @@ internal object LlmConfigsSettingsCodec {
             id = id,
             name = obj.string(NAME_KEY).trim(),
             provider = obj.string(PROVIDER_KEY),
-            endpoint = obj.string(ENDPOINT_KEY),
-            apiKey = obj.string(API_KEY_KEY),
+            endpoint = LlmConfigSanitizer.sanitizeEndpoint(obj.string(ENDPOINT_KEY)),
+            apiKey = LlmConfigSanitizer.sanitizeApiKey(obj.string(API_KEY_KEY)),
             model = obj.string(MODEL_KEY),
             availableModels = (obj[AVAILABLE_MODELS_KEY] as? JsonArray)?.mapNotNull { element ->
                 when (element) {
@@ -192,11 +201,20 @@ internal object LlmConfigsSettingsCodec {
             prompt = obj.string(PROMPT_KEY),
             proxy = obj.string(PROXY_KEY),
             thinkingLevel = obj.string(THINKING_LEVEL_KEY),
-            // 数字值经 obj.string() 读成字面文本（128000 → "128000"）。
-            // 空串与 0 都视为未设置。
+            // WHY: numeric JSON values are read as literal strings; blank or "0" means unset.
             maxTokensText = obj.string(MAX_TOKENS_KEY).trim().takeUnless { it == "0" }.orEmpty(),
             contextWindowText = obj.string(CONTEXT_WINDOW_TOKENS_KEY).trim()
                 .takeUnless { it == "0" }.orEmpty(),
+            headers = LlmConfigSanitizer.sanitizeHeaders(
+                obj.obj(HEADERS_KEY)
+                    ?.mapNotNull { (key, value) ->
+                        val primitive = value as? JsonPrimitive ?: return@mapNotNull null
+                        if (!primitive.isString) return@mapNotNull null
+                        primitive.contentOrNull?.let { headerValue -> key to headerValue }
+                    }
+                    ?.toMap()
+                    .orEmpty()
+            ),
             createdAt = obj.long(CREATED_AT_KEY, 0L),
             updatedAt = obj.long(UPDATED_AT_KEY, 0L),
         )
@@ -208,8 +226,8 @@ internal object LlmConfigsSettingsCodec {
                 ID_KEY to JsonPrimitive(config.id),
                 NAME_KEY to JsonPrimitive(config.name),
                 PROVIDER_KEY to JsonPrimitive(config.provider),
-                ENDPOINT_KEY to JsonPrimitive(config.endpoint),
-                API_KEY_KEY to JsonPrimitive(config.apiKey),
+                ENDPOINT_KEY to JsonPrimitive(LlmConfigSanitizer.sanitizeEndpoint(config.endpoint)),
+                API_KEY_KEY to JsonPrimitive(LlmConfigSanitizer.sanitizeApiKey(config.apiKey)),
                 MODEL_KEY to JsonPrimitive(config.model),
                 AVAILABLE_MODELS_KEY to JsonArray(
                     config.availableModels.map { item ->
@@ -228,6 +246,10 @@ internal object LlmConfigsSettingsCodec {
                 THINKING_LEVEL_KEY to JsonPrimitive(config.thinkingLevel),
                 MAX_TOKENS_KEY to JsonPrimitive(config.maxTokensText),
                 CONTEXT_WINDOW_TOKENS_KEY to JsonPrimitive(config.contextWindowText),
+                HEADERS_KEY to JsonObject(
+                    LlmConfigSanitizer.sanitizeHeaders(config.headers)
+                        .mapValues { (_, value) -> JsonPrimitive(value) }
+                ),
                 CREATED_AT_KEY to JsonPrimitive(config.createdAt),
                 UPDATED_AT_KEY to JsonPrimitive(config.updatedAt),
             )
@@ -254,6 +276,7 @@ internal object LlmConfigsSettingsCodec {
     private const val THINKING_LEVEL_KEY = "thinking_level"
     private const val MAX_TOKENS_KEY = "max_tokens"
     private const val CONTEXT_WINDOW_TOKENS_KEY = "context_window_tokens"
+    private const val HEADERS_KEY = "headers"
     private const val CREATED_AT_KEY = "created_at"
     private const val UPDATED_AT_KEY = "updated_at"
 }

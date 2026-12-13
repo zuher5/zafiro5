@@ -8,10 +8,7 @@ import com.niki914.zafiro.chat.ToolStatusLabels
 import com.niki914.zafiro.runtime.ipc.ToolItem
 import com.niki914.zafiro.runtime.ipc.ToolStatus
 
-/**
- * 将 [ConversationTurn] 转换为宿主渲染所需的语义数据帧。
- * 本层只负责数据结构归一化，绝对不包含任何表现层格式化字符（如 '>'、'`[tool] status`'）。
- */
+// WHY: normalizes ConversationTurn into semantic frames without markdown formatting characters.
 internal object HostConversationProjector {
 
     data class ProjectedFrame(
@@ -25,7 +22,7 @@ internal object HostConversationProjector {
         turn: ConversationTurn,
         resolveErrorMessage: (TurnFailureCode?) -> String = { "Internal error" },
     ): ProjectedFrame {
-        var thinking: String? = null
+        val thinkingParts = mutableListOf<String>()
         var isThinkingComplete = false
         val tools = mutableListOf<ToolItem>()
         val contentBuilder = StringBuilder()
@@ -35,7 +32,7 @@ internal object HostConversationProjector {
                 is TurnBlock.Thinking -> {
                     val raw = block.text.trim()
                     if (raw.isNotEmpty()) {
-                        thinking = raw
+                        thinkingParts.add(raw)
                         isThinkingComplete = block.isComplete
                     }
                 }
@@ -67,17 +64,16 @@ internal object HostConversationProjector {
             }
         }
 
+        val combinedThinking = thinkingParts.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
+
         return ProjectedFrame(
             content = contentBuilder.toString().trimEnd(),
-            thinking = thinking,
+            thinking = combinedThinking,
             isThinkingComplete = isThinkingComplete,
             tools = tools,
         )
     }
 
-    /**
-     * 兼容旧版调用的 Markdown 纯文本投影。
-     */
     fun render(
         turn: ConversationTurn,
         labels: ToolStatusLabels,

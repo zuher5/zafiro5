@@ -1,5 +1,4 @@
-// 保护：Onboarding 一键开启及完成向导时，悬浮球/常驻通知开关随授权状态同步落盘；
-// 且「执行规则」页是默认规则的减配视图——不动它就写回与默认逐字相同的列表。
+// 保护：系统授权、跳过引导和一键授权不能替代用户对代理控制的同意。
 package com.niki914.zafiro.app.ui.model
 
 import android.content.Context
@@ -60,42 +59,32 @@ class OnboardingPreferencesViewModelTest {
     }
 
     @Test
-    fun requestAll_enablesFloatingBallAndResidentNotificationWhenGranted() = runTest {
+    fun requestingPermissionsDoesNotAuthorizeTheAgent() = runTest {
         installService<PermissionManager>(FakePermissionManager(PermissionState.GRANTED))
         val viewModel = OnboardingPreferencesViewModel()
-
-        assertFalse(XRepo.floatingBallEnabled())
-        assertFalse(XRepo.residentNotificationEnabled())
-        assertFalse(XRepo.phoneUseConsentGranted())
 
         viewModel.sendIntent(OnboardingPreferencesIntent.RequestAll)
         advanceUntilIdle()
 
         assertTrue(XRepo.floatingBallEnabled())
         assertTrue(XRepo.residentNotificationEnabled())
-        assertTrue(XRepo.phoneUseConsentGranted())
+        assertFalse(XRepo.phoneUseConsentGranted())
     }
 
     @Test
-    fun complete_enablesFloatingBallAndResidentNotificationWhenPermissionsGranted() = runTest {
+    fun completingSetupWithExistingSystemPermissionsDoesNotAuthorizeTheAgent() = runTest {
         installService<PermissionManager>(FakePermissionManager(PermissionState.GRANTED))
         val viewModel = OnboardingPreferencesViewModel()
-
-        assertFalse(XRepo.floatingBallEnabled())
-        assertFalse(XRepo.residentNotificationEnabled())
-        assertFalse(XRepo.phoneUseConsentGranted())
 
         viewModel.sendIntent(OnboardingPreferencesIntent.Complete)
         advanceUntilIdle()
 
-        assertTrue(XRepo.floatingBallEnabled())
-        assertTrue(XRepo.residentNotificationEnabled())
-        assertTrue(XRepo.phoneUseConsentGranted())
+        assertFalse(XRepo.phoneUseConsentGranted())
+        assertFalse(XRepo.accessibilityAutoRecovery())
         assertTrue(XRepo.onboardingCompleted())
     }
 
-    // 保护：onboarding 页是默认规则的减配视图。不动它就不能把默认写坏——
-    // 漏了它，这里又会退回写死一份更粗的列表，与设置页的默认分叉（本次修的 bug）。
+    // WHY: onboarding execution rules are a subset view of defaultExecutionPatterns and must persist the full default list when unedited.
     @Test
     fun complete_withoutEditing_persistsExactlyTheDefaultPatterns() = runTest {
         installService<PermissionManager>(FakePermissionManager(PermissionState.GRANTED))

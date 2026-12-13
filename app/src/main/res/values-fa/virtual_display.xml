@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">کنترل صفحه</string>
+    <string name="vd_shizuku_ready">Shizuku متصل است</string>
+    <string name="vd_shizuku_off">اجرای Shizuku</string>
+    <string name="vd_agent">اجازهٔ کنترل به عامل</string>
+    <string name="vd_auto">فعال‌سازی و بازیابی خودکار دسترس‌پذیری</string>
+    <string name="vd_auto_info">با Shizuku سرویس Zafiro را فعال کنید تا در صورت قطع ارتباط دوباره متصل شود. اگر سرویس را در اندروید خاموش کنید، بازیابی خودکار متوقف می‌شود.</string>
+    <string name="vd_phone_use_desc">با اجازهٔ شما عامل از دسترس‌پذیری برای خواندن صفحه و کار با برنامه‌ها استفاده می‌کند.</string>
+    <string name="vd_landscape">حالت افقی برای نمایشگرهای مجازی جدید</string>
+    <string name="vd_disconnected">ارتباط با دسترس‌پذیری قطع است</string>
+    <string name="vd_attempt">اتصال دوباره به دسترس‌پذیری · %1$d/2</string>
+    <string name="vd_reactivate">فعال‌سازی دوباره</string>
+    <string name="vd_retry">تلاش دوباره</string>
+    <string name="vd_overlay_ready">پیش‌نمایش شناور مجاز است</string>
+    <string name="vd_old_android">خواندن نمایشگر مجازی به اندروید ۱۱ یا جدیدتر نیاز دارد.</string>
+    <string name="vd_locked">برای ادامه قفل دستگاه را باز کنید.</string>
+    <string name="vd_open_failed">باز کردن این صفحه در دستگاه ممکن نیست.</string>
+    <string name="vd_check">بررسی اتصال</string>
+    <string name="vd_access_off">دسترس‌پذیری خاموش است. کنترل دستی همچنان ممکن است.</string>
+    <string name="vd_access_wait">دسترس‌پذیری روشن است. منتظر اتصال سرویس هستیم.</string>
+    <string name="vd_access_ready">دسترس‌پذیری وصل است و می‌تواند عناصر صفحه را بخواند.</string>
+    <string name="vd_access_settings">تنظیمات دسترس‌پذیری</string>
+    <string name="vd_agent_consent">به عامل اجازه دهید برنامه‌ها را باز کند، از صفحه عکس بگیرد و آن را کنترل کند. خواندن عناصر و اجرای عملیات به دسترس‌پذیری نیاز دارد. پیش‌نمایش شناور و نشانگر به مجوز نمایش روی برنامه‌ها نیاز دارند.</string>
+    <string name="vd_shizuku_denied">در Shizuku به Zafiro اجازه دهید.</string>
+    <string name="vd_shizuku_bind">اتصال به سرویس نمایشگر Shizuku ممکن نشد.</string>
+    <string name="vd_connection_lost">اتصال قطع شد. نمایشگر مجازی را دوباره باز کنید.</string>
+    <string name="vd_overlay_required">برای پیش‌نمایش، نمایش روی برنامه‌ها را مجاز کنید.</string>
+    <string name="vd_back_failed">بازگشت در این نمایشگر مجازی ممکن نیست.</string>
+</resources>

@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">屏幕控制</string>
+    <string name="vd_shizuku_ready">Shizuku 已连接</string>
+    <string name="vd_shizuku_off">启动 Shizuku</string>
+    <string name="vd_agent">允许助手控制屏幕</string>
+    <string name="vd_auto">启用并自动恢复无障碍服务</string>
+    <string name="vd_auto_info">使用 Shizuku 立即启用 Zafiro，并在连接中断时尝试恢复。在系统设置中关闭服务后，自动恢复会停止。</string>
+    <string name="vd_phone_use_desc">经你同意后，助手可通过无障碍服务读取屏幕并操作应用。</string>
+    <string name="vd_landscape">新虚拟屏使用横屏</string>
+    <string name="vd_disconnected">无障碍服务未连接</string>
+    <string name="vd_attempt">正在重新连接无障碍服务 · %1$d/2</string>
+    <string name="vd_reactivate">重新启用</string>
+    <string name="vd_retry">重试</string>
+    <string name="vd_overlay_ready">已允许悬浮预览</string>
+    <string name="vd_old_android">读取虚拟屏需要 Android 11 或更高版本。</string>
+    <string name="vd_locked">请解锁设备后继续。</string>
+    <string name="vd_open_failed">无法在此设备上打开该页面。</string>
+    <string name="vd_check">检查连接</string>
+    <string name="vd_access_off">无障碍已关闭。仍可手动操作虚拟屏。</string>
+    <string name="vd_access_wait">无障碍已开启，正在等待服务连接。</string>
+    <string name="vd_access_ready">无障碍已连接，可读取界面元素。</string>
+    <string name="vd_access_settings">打开无障碍设置</string>
+    <string name="vd_agent_consent">允许助手打开应用、截屏并控制屏幕。读取界面元素和执行操作需要无障碍服务。悬浮预览和指针需要悬浮窗权限。</string>
+    <string name="vd_shizuku_denied">请在 Shizuku 中授权 Zafiro。</string>
+    <string name="vd_shizuku_bind">无法连接 Shizuku 的虚拟屏服务。</string>
+    <string name="vd_connection_lost">虚拟屏连接已断开。请重新打开虚拟屏。</string>
+    <string name="vd_overlay_required">请允许悬浮窗以显示预览。</string>
+    <string name="vd_back_failed">无法在此虚拟屏上返回。</string>
+</resources>

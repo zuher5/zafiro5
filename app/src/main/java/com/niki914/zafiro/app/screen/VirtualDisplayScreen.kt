@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import com.niki914.shizuku.display.StartAppResult
 import com.niki914.shizuku.display.VirtualDisplayController
+import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
 import com.niki914.zafiro.accessibility.port.A11yDisplayPort
 import com.niki914.zafiro.accessibility.port.A11yDisplayScreen
 import com.niki914.zafiro.accessibility.table.DisplayNodeTable
@@ -21,16 +22,22 @@ import com.niki914.zafiro.api.screen.ScreenTreeUnavailable
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.VirtualDisplayContext
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.business.application.ApplicationService
+import com.niki914.zafiro.business.permission.Channel
 import com.niki914.zafiro.business.permission.Permission
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
 import com.niki914.zafiro.chat.agentic.device.AppInfoProvider
 import com.niki914.zafiro.service.requireService
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 虚拟屏唯一视图阶段：大窗、小窗与主对话页卡片共同订阅，避免状态位分散撕裂。
@@ -42,14 +49,13 @@ internal sealed interface VirtualDisplayStage {
 }
 
 /**
- * 一块虚拟屏。读、点、截图走无障碍端口，自己持有版本表。不画主屏指针。
+ * 节点与代理动作依赖无障碍。预览、截图和手动操作由虚拟屏自己提供。
  */
 internal class VirtualDisplayScreen(
     private val frames: VirtualDisplayFrames,
     private val controller: VirtualDisplayController,
     private val access: PhoneScreenAccess = PhoneScreenAccess(),
-    @Volatile
-    var ownerConversationId: String? = null,
+    ownerConversationId: String,
 ) : A11yDisplayScreen(
     ScreenId("vd-${frames.displayId}"),
     ScreenKind.VirtualDisplay,
@@ -58,6 +64,51 @@ internal class VirtualDisplayScreen(
 ) {
     private val _stage = MutableStateFlow<VirtualDisplayStage>(VirtualDisplayStage.AppPicker())
     val stage: StateFlow<VirtualDisplayStage> = _stage.asStateFlow()
+    private val _accessIssue = MutableStateFlow<String?>(null)
+    val accessIssue = _accessIssue.asStateFlow()
+    private val launchGate = Mutex()
+    @Volatile private var lease = ScreenLease(ownerConversationId, this)
+    val ownerConversationId get() = lease.owner
+    private var nodeGeneration = SystemAccessibilityDriver.generation.value
+    val isAlive: Boolean get() = !frames.released && controller.isAlive
+
+    fun forAgent(caller: String?) = lease.takeIf { isAlive && (caller == null || caller == it.owner) }
+
+    suspend fun transferTo(owner: String) = launchGate.withLock {
+        lease.revoke()
+        invalidateNodes()
+        clearAccessIssue()
+        lease = ScreenLease(owner, this)
+    }
+
+    fun clearAccessIssue() { _accessIssue.value = null }
+
+    private suspend fun checkControl(): PhoneScreenDenial? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return PhoneScreenDenial("DISPLAY_TREE_UNSUPPORTED", "Reading a virtual display requires Android 11 or newer.")
+        }
+        _accessIssue.value = "CHECKING"
+        val denied = try {
+            access.prepare(PhoneScreenAccess.Need.VirtualControl)
+        } finally {
+            _accessIssue.compareAndSet("CHECKING", null)
+        }
+        currentCoroutineContext().ensureActive()
+        _accessIssue.value = denied?.code
+        if (denied != null) return denied
+        if (!isAlive) return PhoneScreenDenial("DISPLAY_FAILED", "Virtual display disconnected.")
+        val generation = SystemAccessibilityDriver.generation.value
+        if (nodeGeneration != generation) {
+            invalidateNodes()
+            nodeGeneration = generation
+        }
+        return null
+    }
+
+    fun invalidateNodes() {
+        nodes.clear()
+        port.invalidateNodes()
+    }
 
     fun info(): ScreenInfo = ScreenInfo(id, kind, frames.width, frames.height)
 
@@ -84,32 +135,51 @@ internal class VirtualDisplayScreen(
     }
 
     override suspend fun snapshot(): ScreenSnapshot {
-        access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
-            throw ScreenTreeUnavailable(denied.message)
+        checkControl()?.let { denied ->
+            throw ScreenTreeUnavailable(denied.message, denied.code)
         }
-        return super.snapshot()
+        val generation = nodeGeneration
+        val snapshot = super.snapshot()
+        if (generation != SystemAccessibilityDriver.generation.value || !isAlive || !access.authorized()) {
+            invalidateNodes()
+            throw ScreenTreeUnavailable("The display connection changed. Read again.", "NODE_STALE")
+        }
+        return snapshot
     }
 
     override suspend fun image(): ImageFrame {
-        access.prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
+        access.prepare(PhoneScreenAccess.Need.VirtualImage)?.let { denied ->
             throw ScreenImageUnavailable(denied.code, denied.message)
         }
-        return super.image()
+        if (!isAlive) throw ScreenImageUnavailable("DISPLAY_FAILED")
+        val frame = frames.capture(id)
+        if (!isAlive || !access.consented()) throw ScreenImageUnavailable("DISPLAY_FAILED")
+        return frame
     }
 
     override suspend fun act(action: ScreenAction): ActResult {
-        access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
+        checkControl()?.let { denied ->
             return ActResult.Failed(denied.code, null)
         }
-        return super.act(action)
+        val generation = nodeGeneration
+        return try {
+            val result = super.act(action)
+            if (generation != SystemAccessibilityDriver.generation.value || !isAlive || !access.authorized()) {
+                ActResult.Failed("ACTION_UNVERIFIED", null)
+            } else result
+        } catch (_: ScreenTreeUnavailable) {
+            // The action has already run. A missing follow-up snapshot must not trigger a replay.
+            ActResult.Failed("ACTION_UNVERIFIED", null)
+        }
     }
 
     override suspend fun show(target: ShowTarget): ShowResult {
+        val owner = ownerConversationId
         access.prepare(PhoneScreenAccess.Need.OpenApp)?.let { denied ->
             return ShowResult.Failed(denied.code)
         }
         return when (target) {
-            is ShowTarget.PackageName -> launch(target.packageName)
+            is ShowTarget.PackageName -> launch(target.packageName, owner)
             is ShowTarget.Uri -> ShowResult.Unsupported("uri")
             is ShowTarget.InAppPreview -> ShowResult.Unsupported("in_app_preview")
         }
@@ -132,16 +202,26 @@ internal class VirtualDisplayScreen(
         return true
     }
 
-    private suspend fun launch(packageName: String): ShowResult {
+    internal suspend fun launch(packageName: String, owner: String): ShowResult = launchGate.withLock {
+        if (!isAlive || owner != ownerConversationId) return ShowResult.Failed("DISPLAY_FAILED")
         val previous = _stage.value
         val resolvedName = runCatchingCancellable {
             AppInfoProvider.cache().findByPackageName(packageName)?.appName
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: packageName
+        currentCoroutineContext().ensureActive()
+        if (!isAlive) return ShowResult.Failed("DISPLAY_FAILED")
         _stage.value = VirtualDisplayStage.Launching(
             packageName = packageName,
             appName = resolvedName,
         )
-        return when (controller.startApp(port.displayId, packageName)) {
+        frames.beginLaunch()
+        invalidateNodes()
+        val result = try {
+            controller.startApp(port.displayId, packageName)
+        } finally {
+            frames.endLaunch()
+        }
+        when (result) {
             StartAppResult.Ok -> {
                 _stage.value = VirtualDisplayStage.Running(
                     packageName = packageName,
@@ -183,10 +263,19 @@ internal class VirtualDisplayScreen(
 
     fun injectTouch(event: MotionEvent) = controller.injectTouch(frames.displayId, event)
 
-    fun closeLocal() = frames.release()
+    suspend fun back() = isAlive && controller.navigateBack(frames.displayId)
+
+    fun closeLocal() {
+        lease.revoke()
+        frames.release()
+        invalidateNodes()
+    }
 }
 
-internal fun virtualDisplaySize(context: Context): Triple<Int, Int, Int> {
+internal fun virtualDisplaySize(
+    context: Context,
+    orientation: VirtualDisplayOrientation,
+): Triple<Int, Int, Int> {
     val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
     val (width, height) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && manager != null) {
         val bounds = manager.maximumWindowMetrics.bounds
@@ -195,13 +284,18 @@ internal fun virtualDisplaySize(context: Context): Triple<Int, Int, Int> {
         val metrics = context.resources.displayMetrics
         metrics.widthPixels to metrics.heightPixels
     }
-    return Triple(width, height, context.resources.configuration.densityDpi)
+    val short = minOf(width, height)
+    val long = maxOf(width, height)
+    return when (orientation) {
+        VirtualDisplayOrientation.Portrait -> Triple(short, long, context.resources.configuration.densityDpi)
+        VirtualDisplayOrientation.Landscape -> Triple(long, short, (short * 160 / 720).coerceAtLeast(120))
+    }
 }
 
 internal suspend fun permissionGranted(permission: Permission): Boolean {
     val manager = requireService<PermissionManager>()
     if (manager.status(permission) == PermissionState.GRANTED) return true
-    return manager.request(permission).finalState == PermissionState.GRANTED
+    return manager.request(permission, Channel.JUMP_SETTINGS).finalState == PermissionState.GRANTED
 }
 
 internal fun applicationContext(): Context = requireService<ApplicationService>().getApplication()

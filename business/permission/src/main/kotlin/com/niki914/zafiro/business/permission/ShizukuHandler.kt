@@ -1,17 +1,23 @@
 package com.niki914.zafiro.business.permission
 
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.os.Build
+import android.provider.Settings
 import com.niki914.logging.Logger
 import com.niki914.shizuku.ShizukuClient
+import com.niki914.zafiro.api.util.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withContext
 
-/**
- * SHIZUKU 权限通道：经 [ShizukuClient] 代理底层 Shizuku 授权与特权命令执行。
- *
- * 支持的权限集见 `isSupported`；每种权限怎么授、哪个 API 上是什么机制，全在
- * [PermissionSpec] 与 [ShellGrants]，本类只负责 Shizuku 授权与执行器。
- */
 internal class ShizukuHandler(
     private val context: Context,
     private val accessibilityService: ComponentName? = null,
@@ -21,12 +27,12 @@ internal class ShizukuHandler(
     private val packageName: String = context.packageName
 
     override val channel = Channel.SHIZUKU
-    override val minSdk = MinSdk(23) // Shizuku 自身要求 23+
+    override val minSdk = MinSdk(23)
 
     override fun status(permission: Permission): PermissionState {
         if (!permission.isSupported) return PermissionState.UNAVAILABLE
         return when (permission) {
-            Permission.ROOT, Permission.SHIZUKU -> {
+            Permission.SHIZUKU -> {
                 if (!client.isBinderAlive) {
                     Logger.d(TAG, "status($permission): binder not alive -> UNAVAILABLE")
                     return PermissionState.UNAVAILABLE
@@ -36,7 +42,6 @@ internal class ShizukuHandler(
                     else -> PermissionState.DENIED_BY_USER
                 }
             }
-            // 应用权限的真值由 TargetStatus 统一给出，别在这里重抄一份分派
             else -> TargetStatus.query(context, permission, accessibilityService)
         }
     }
@@ -44,9 +49,7 @@ internal class ShizukuHandler(
     override suspend fun request(permission: Permission): PermissionState {
         if (!permission.isSupported) return PermissionState.UNAVAILABLE
         if (!client.isBinderAlive) {
-            // binder 不在时先问「装没装」：没装就不会有 binder 送来，等下去是白等。
-            // 顺序不能反——Sui（Magisk 模块）能让没装 Shizuku app 的机器也拿到 binder，
-            // 所以先放过已经在的 binder，再拿安装状态做快速失败。
+            // WHY: check isBinderAlive before isInstalled because Sui (Magisk) provides a binder without the Shizuku app installed.
             if (!client.isInstalled) {
                 Logger.d(TAG, "request($permission): shizuku not installed -> UNAVAILABLE")
                 return PermissionState.UNAVAILABLE
@@ -68,8 +71,7 @@ internal class ShizukuHandler(
             if (!authorized) return PermissionState.DENIED_BY_USER
         }
 
-        // 能力型目标：Shizuku 自身已授权，即达成（机制表不管能力型权限）
-        if (permission == Permission.ROOT || permission == Permission.SHIZUKU) {
+        if (permission == Permission.SHIZUKU) {
             return PermissionState.GRANTED
         }
         val mechanism = PermissionSpec.appLevelMechanism(permission, Build.VERSION.SDK_INT)
@@ -81,6 +83,54 @@ internal class ShizukuHandler(
             accessibilityService = accessibilityService,
             verify = { TargetStatus.query(context, permission, accessibilityService) },
         )
+    }
+
+    fun observeScreenPermissions() = merge(client.availabilityChanges(), callbackFlow<Unit> {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) { trySend(Unit) }
+        }
+        val resolver = context.contentResolver
+        val uri = Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        resolver.registerContentObserver(uri, false, observer)
+        awaitClose { resolver.unregisterContentObserver(observer) }
+    })
+
+    suspend fun requestAccessibilityConnection(activate: Boolean): PermissionState = withContext(Dispatchers.IO) {
+        val service = accessibilityService ?: return@withContext PermissionState.UNAVAILABLE
+        fun eligible() = client.isAuthorized && context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+        suspend fun execute(command: String): ShellOutcome? {
+            currentCoroutineContext().ensureActive()
+            if (!eligible()) return null
+            val result = client.exec(command, 1_500L)
+            return ShellOutcome(exitCode = result.exitCode, stdout = result.stdout)
+        }
+        if (!eligible()) return@withContext status(Permission.SHIZUKU).takeUnless { it == PermissionState.GRANTED }
+            ?: PermissionState.UNAVAILABLE
+        val current = status(Permission.ACCESSIBILITY)
+        if (current != PermissionState.GRANTED) {
+            if (!activate || current != PermissionState.DENIED_BY_USER) return@withContext current
+            return@withContext ShellGrants.grant(GrantMechanism.Accessibility, ::execute, packageName, service) {
+                status(Permission.ACCESSIBILITY)
+            }
+        }
+
+        val enabled = ShellGrants.enabledServices(::execute) ?: return@withContext PermissionState.FAILED
+        if (enabled.none { ComponentName.unflattenFromString(it) == service }) return@withContext PermissionState.DENIED_BY_USER
+        // Package changes make Android rescan services. Both states keep this manifest-enabled service enabled.
+        val pm = context.packageManager
+        val target = when (pm.getComponentEnabledSetting(service)) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            else -> return@withContext PermissionState.UNAVAILABLE
+        }
+        currentCoroutineContext().ensureActive()
+        if (!eligible() || status(Permission.ACCESSIBILITY) != PermissionState.GRANTED) {
+            return@withContext PermissionState.DENIED_BY_USER
+        }
+        runCatchingCancellable {
+            pm.setComponentEnabledSetting(service, target, PackageManager.DONT_KILL_APP)
+            status(Permission.ACCESSIBILITY)
+        }.getOrDefault(PermissionState.UNAVAILABLE)
     }
 
     private suspend fun run(command: String): ShellOutcome? {
@@ -97,8 +147,7 @@ internal class ShizukuHandler(
     }
 
     private val Permission.isSupported: Boolean
-        get() = this == Permission.ROOT ||
-                this == Permission.SHIZUKU ||
+        get() = this == Permission.SHIZUKU ||
                 isAppLevelGrantable(accessibilityService != null)
 
     companion object {

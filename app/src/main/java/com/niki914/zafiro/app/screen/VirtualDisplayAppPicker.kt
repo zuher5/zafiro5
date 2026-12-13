@@ -73,9 +73,6 @@ internal data class VirtualDisplayAppItem(
     val isSystemApp: Boolean,
 )
 
-/**
- * 应用图标异步加载状态：显式区分加载中与无图标兜底。
- */
 internal sealed interface AppIconState {
     data object Loading : AppIconState
     data class Ready(val bitmap: ImageBitmap) : AppIconState
@@ -221,10 +218,6 @@ internal fun AppIconBadge(
 
 private const val PICKER_GRID_COLUMNS = 4
 
-/**
- * 同构 4 列迷你桌面选应用视图：供虚拟屏二级页与悬浮窗展开态选择器共用。
- * 存在最近使用时依次展示最近使用横向栏（最多 20 个）与全部应用网格；无最近使用时直接展示全部应用。
- */
 @Composable
 internal fun VirtualDisplayAppPicker(
     recentApps: List<VirtualDisplayAppItem>,
@@ -235,6 +228,7 @@ internal fun VirtualDisplayAppPicker(
     compact: Boolean = false,
     enabled: Boolean = true,
     loadingPackageName: String? = null,
+    header: (@Composable () -> Unit)? = null,
     gridState: LazyGridState = rememberLazyGridState(),
     overscrollController: ZafiroOverscrollController = rememberZafiroOverscrollController(),
     contentPadding: PaddingValues = if (compact) {
@@ -273,6 +267,9 @@ internal fun VirtualDisplayAppPicker(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
         ) {
+            if (header != null) {
+                item(key = "vd_connection", span = { GridItemSpan(maxLineSpan) }) { header() }
+            }
             if (recentApps.isNotEmpty()) {
                 item(
                     key = "vd_recent_section_title",

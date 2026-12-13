@@ -9,14 +9,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * ROOT_SHELL 通道（独立实现，与 libterm 共存；战略迁移完成前不合流）。
- * - status：Shell.isAppGrantedRoot()（未建 shell 时返回 null → UNKNOWN，静默契约）
- * - request：Shell.getShell() 阻塞拉起 su 授权，完成后 shell.isRoot 判定
- *
- * 支持的权限集见 `isSupported`；每种权限怎么授、哪个 API 上是什么机制，全在
- * [PermissionSpec] 与 [ShellGrants]，本类只负责拉起 su 并出 shell 执行器。
- */
 internal class RootShellHandler(
     private val context: Context,
     private val accessibilityService: ComponentName? = null,
@@ -35,7 +27,6 @@ internal class RootShellHandler(
                 false -> PermissionState.DENIED_BY_USER
                 null -> PermissionState.UNKNOWN
             }
-            // 应用权限的真值由 TargetStatus 统一给出，别在这里重抄一份分派
             else -> TargetStatus.query(context, permission, accessibilityService)
         }
     }
@@ -43,7 +34,6 @@ internal class RootShellHandler(
     override suspend fun request(permission: Permission): PermissionState {
         if (!permission.isSupported) return PermissionState.UNAVAILABLE
 
-        // 拉起 su 授权（若已授权则立即返回），阻塞在用户点击期间
         val shell = withContext(Dispatchers.IO) {
             runCatching { Shell.getShell() }
         }.getOrElse { e ->
@@ -59,24 +49,23 @@ internal class RootShellHandler(
             return PermissionState.DENIED_BY_USER
         }
 
-        // 能力型目标：shell 已是 root，即达成（机制表不管能力型权限）
         if (permission == Permission.ROOT) return PermissionState.GRANTED
         val mechanism = PermissionSpec.appLevelMechanism(permission, Build.VERSION.SDK_INT)
             ?: return PermissionState.UNAVAILABLE
         return ShellGrants.grant(
             mechanism = mechanism,
-            run = { cmd -> run(cmd) },
+            run = { cmd -> exec(cmd) },
             packageName = packageName,
             accessibilityService = accessibilityService,
             verify = { TargetStatus.query(context, permission, accessibilityService) },
         )
     }
 
-    private suspend fun run(command: String): ShellOutcome = withContext(Dispatchers.IO) {
+    suspend fun exec(command: String): ShellOutcome = withContext(Dispatchers.IO) {
         try {
             val result = Shell.cmd(command).exec()
             if (result.err.isNotEmpty()) {
-                Logger.d(TAG, "exec stderr [$command]: ${result.err.joinToString(" | ")}")
+                Logger.d(TAG, "exec stderr [${command.take(200)}]: ${result.err.joinToString(" | ")}")
             }
             ShellOutcome(
                 exitCode = result.code,
@@ -85,7 +74,7 @@ internal class RootShellHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Logger.d(TAG, "root exec failed [$command]: ${e.javaClass.simpleName}: ${e.message}")
+            Logger.d(TAG, "root exec failed [${command.take(200)}]: ${e.javaClass.simpleName}: ${e.message}")
             ShellOutcome(exitCode = null, stdout = emptyList())
         }
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,10 +40,15 @@ import com.niki914.uikit.ambient.AmbientColorExtractor
 import com.niki914.uikit.base.LocalAppDarkTheme
 import com.niki914.uikit.control.ZafiroLoadingIndicator
 import com.niki914.uikit.infra.shape.G2CardShape
+import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.screen.AppIconBadge
 import com.niki914.zafiro.app.screen.AppIconState
 import com.niki914.zafiro.app.screen.rememberAppIconState
+import com.niki914.zafiro.app.ui.content.DisplayConnectionDialog
+import com.niki914.zafiro.app.ui.model.DisplayConnectionIntent
+import com.niki914.zafiro.app.ui.model.DisplayConnectionViewModel
+import com.niki914.zafiro.app.ui.model.displayError
 import com.niki914.zafiro.app.ui.model.home.HomeVirtualDisplayStage
 import com.niki914.zafiro.app.ui.model.home.HomeVirtualDisplayUiState
 import kotlinx.coroutines.Dispatchers
@@ -57,11 +63,6 @@ private val DockActionIconSize = 20.dp
 
 private val AmbientPaletteCache = ConcurrentHashMap<String, List<Color>>()
 
-/**
- * 按当前虚拟屏阶段解析 Composer 顶部光斑色板：
- * - Running：异步从应用图标提取 4 个 HCT 调和主色并按包名 + 深浅色缓存；
- * - AppPicker / Launching：使用 secondaryContainer 派生调和色，保持切态丝滑过渡。
- */
 @Composable
 internal fun rememberVirtualDisplayAmbientColors(
     state: HomeVirtualDisplayUiState?,
@@ -108,25 +109,48 @@ internal fun rememberVirtualDisplayAmbientColors(
     return resolved
 }
 
-/**
- * 挂在 Composer 顶槽的单行紧凑虚拟屏 Dock：
- * - 与下方 ZafiroActionButton 网格严格对齐：外边距 24dp（含顶部与底栏 24dp 对等），
- *   左右 48dp 槽位中轴距边缘 48dp（对齐加号与发送按钮圆心），应用名起点 84dp（对齐输入文本起点）；
- * - 点击左侧图标或应用名直接打开悬浮窗，右侧主色电源键无背景无波纹触发终止确认。
- */
+// WHY: 24dp outer padding and 48dp side slots align the dock icon and title with ZafiroChatComposer's action buttons.
 @Composable
 internal fun HomeVirtualDisplayDock(
     state: HomeVirtualDisplayUiState,
     onOpen: () -> Unit,
     onTerminate: () -> Unit,
+    onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        val connection = pageViewModel<DisplayConnectionViewModel>()
+        DisplayConnectionDialog(connection)
+        val attempt = state.recoveryAttempt
+        if (attempt != null || state.accessIssue != null) {
+            val message = when {
+                attempt == null -> stringResource(displayError(state.accessIssue.orEmpty()))
+                attempt == 0 -> stringResource(R.string.vd_access_wait)
+                else -> stringResource(R.string.vd_attempt, attempt)
+            }
+            val action = stringResource(if (attempt == null) R.string.vd_connection else R.string.dialog_cancel)
+            Text(
+                "$message · $action",
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                    if (attempt != null) onCancel() else connection.sendIntent(DisplayConnectionIntent.Open)
+                }.padding(horizontal = 24.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.primary,
+            )
+        }
+        DisplayDockRow(state, onOpen, onTerminate)
+    }
+}
+
+@Composable
+private fun DisplayDockRow(state: HomeVirtualDisplayUiState, onOpen: () -> Unit, onTerminate: () -> Unit) {
     val stage = state.stage
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
-
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -220,7 +244,7 @@ internal fun HomeVirtualDisplayDock(
 
         BorderlessDockIconAction(
             icon = Icons.Rounded.PowerSettingsNew,
-            contentDescription = "Terminate virtual display",
+            contentDescription = stringResource(R.string.ui_virtual_display_card_terminate),
             tint = colors.primary,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)

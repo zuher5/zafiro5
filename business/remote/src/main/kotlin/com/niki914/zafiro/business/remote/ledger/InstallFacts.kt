@@ -4,28 +4,25 @@ import com.niki914.zafiro.api.telemetry.TelemetryContract
 import com.niki914.zafiro.business.remote.channel.ApkChannelReader
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.UUID
 
-/**
- * `install.json` 的内存形态：`v`、`install_stamp_ms`、`first_channel`、
- * `first_version_code`、`install_day`。只计算，不写文件。
- */
 internal data class InstallFacts(
     val v: Int,
     val installStampMs: Long,
     val firstChannel: String,
     val firstVersionCode: Int?,
     val installDay: String,
+    val installId: String = "",
 ) {
     companion object {
-        /** 文件格式版本。schema 里 `install.json` 的 `v`。 */
         const val VERSION = 1
+        private val UUID_V4_REGEX = Regex(
+            "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        )
 
-        /**
-         * 还没有可读的本地记录时：
-         * `firstInstallTime < lastUpdateTime` 记为 legacy，`first_version_code` 为 null；
-         * 其余情况按全新安装，渠道来自签名块（调试包为 dev），版本是当前版本。
-         * 已有版本 1 且 `install_stamp_ms` 仍等于本次 `firstInstallTime` 的记录原样返回。
-         */
+        fun isValidInstallId(value: String?): Boolean =
+            value != null && UUID_V4_REGEX.matches(value)
+
         fun resolve(
             firstInstallTimeMs: Long,
             lastUpdateTimeMs: Long,
@@ -33,12 +30,17 @@ internal data class InstallFacts(
             isDebug: Boolean,
             stampedChannel: String?,
             stored: InstallFacts? = null,
+            installIdFactory: () -> String = { UUID.randomUUID().toString() },
         ): InstallFacts {
             if (stored != null &&
                 stored.v == VERSION &&
                 stored.installStampMs == firstInstallTimeMs
             ) {
-                return stored
+                return if (isValidInstallId(stored.installId)) {
+                    stored
+                } else {
+                    stored.copy(installId = installIdFactory())
+                }
             }
             val legacy = firstInstallTimeMs < lastUpdateTimeMs
             return InstallFacts(
@@ -51,6 +53,7 @@ internal data class InstallFacts(
                 },
                 firstVersionCode = if (legacy) null else versionCode,
                 installDay = utcDay(firstInstallTimeMs),
+                installId = installIdFactory(),
             )
         }
 

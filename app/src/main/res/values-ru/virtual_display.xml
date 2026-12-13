@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">Управление экраном</string>
+    <string name="vd_shizuku_ready">Shizuku подключён</string>
+    <string name="vd_shizuku_off">Запустить Shizuku</string>
+    <string name="vd_agent">Разрешить агенту управлять экраном</string>
+    <string name="vd_auto">Включить и восстанавливать спецвозможности</string>
+    <string name="vd_auto_info">Shizuku включит службу Zafiro и попытается восстановить связь при обрыве. Отключение службы в Android остановит восстановление.</string>
+    <string name="vd_phone_use_desc">С вашего согласия агент использует спецвозможности для чтения экрана и управления приложениями.</string>
+    <string name="vd_landscape">Новые виртуальные экраны в альбомном режиме</string>
+    <string name="vd_disconnected">Нет связи со службой спецвозможностей</string>
+    <string name="vd_attempt">Повторное подключение · %1$d/2</string>
+    <string name="vd_reactivate">Включить снова</string>
+    <string name="vd_retry">Повторить</string>
+    <string name="vd_overlay_ready">Плавающее окно разрешено</string>
+    <string name="vd_old_android">Для чтения виртуальных экранов нужен Android 11 или новее.</string>
+    <string name="vd_locked">Разблокируйте устройство для продолжения.</string>
+    <string name="vd_open_failed">Не удалось открыть страницу на этом устройстве.</string>
+    <string name="vd_check">Проверить связь</string>
+    <string name="vd_access_off">Специальные возможности выключены. Ручное управление доступно.</string>
+    <string name="vd_access_wait">Специальные возможности включены. Ожидаем подключение службы.</string>
+    <string name="vd_access_ready">Служба подключена и может читать элементы экрана.</string>
+    <string name="vd_access_settings">Специальные возможности</string>
+    <string name="vd_agent_consent">Разрешить агенту запускать приложения, делать снимки и управлять экраном. Для чтения элементов и действий нужны специальные возможности. Для предпросмотра и указателя нужно разрешить показ поверх других приложений.</string>
+    <string name="vd_shizuku_denied">Разрешите доступ для Zafiro в Shizuku.</string>
+    <string name="vd_shizuku_bind">Не удалось подключиться к службе экрана Shizuku.</string>
+    <string name="vd_connection_lost">Соединение потеряно. Снова откройте виртуальный экран.</string>
+    <string name="vd_overlay_required">Для предпросмотра разрешите показ поверх других приложений.</string>
+    <string name="vd_back_failed">Возврат на этом виртуальном экране недоступен.</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.screen
 
 import com.niki914.zafiro.accessibility.port.A11yDisplayScreen
+import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
 import com.niki914.zafiro.accessibility.port.DefaultDisplayPort
 import com.niki914.zafiro.accessibility.table.DisplayNodeTable
 import com.niki914.zafiro.api.screen.ActResult
@@ -19,15 +20,13 @@ import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.Target
 import com.niki914.zafiro.app.ui.viewer.InAppPreviewBridge
+import com.niki914.zafiro.business.permission.Permission
+import com.niki914.zafiro.business.permission.PermissionManager
+import com.niki914.zafiro.business.permission.PermissionState
+import com.niki914.zafiro.service.requireService
 import com.niki914.zafiro.chat.agentic.device.AppLauncher
 import com.niki914.zafiro.chat.agentic.device.UriOpener
 
-/**
- * 针对物理主屏的屏幕实现。
- * 读、点与截屏交由 [A11yDisplayScreen]，动手前先过 [PhoneScreenAccess]。
- * 滚动和滑动在主屏上与指针一起走。
- * 应用启动与 URI 打开在此层委托 [AppLauncher] 和 [UriOpener]，不申请无障碍。
- */
 class PhoneDisplayScreen(
     port: DefaultDisplayPort = DefaultDisplayPort(),
     nodes: DisplayNodeTable = DisplayNodeTable(),
@@ -35,6 +34,23 @@ class PhoneDisplayScreen(
 ) : A11yDisplayScreen(PhoneScreenId, ScreenKind.Phone, port, nodes) {
 
     private val pointer: PhonePointerPlay = PhonePointer.play
+    private var nodeGeneration = SystemAccessibilityDriver.generation.value
+
+    internal fun invalidateNodes() {
+        nodes.clear()
+        port.invalidateNodes()
+    }
+
+    private fun generation(): Long {
+        val current = SystemAccessibilityDriver.generation.value
+        if (nodeGeneration != current) {
+            invalidateNodes()
+            nodeGeneration = current
+        }
+        return current
+    }
+
+    private fun valid(expected: Long) = expected == SystemAccessibilityDriver.generation.value && access.authorized()
 
     fun info(): ScreenInfo {
         val (width, height) = port.getDisplayMetrics()
@@ -43,27 +59,49 @@ class PhoneDisplayScreen(
 
     override suspend fun snapshot(): ScreenSnapshot {
         access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
-            throw ScreenTreeUnavailable(denied.message)
+            throw ScreenTreeUnavailable(denied.message, denied.code)
         }
-        return super.snapshot()
+        val expected = generation()
+        val snapshot = super.snapshot()
+        if (!valid(expected)) {
+            invalidateNodes()
+            throw ScreenTreeUnavailable("Connection changed. Read again.", "NODE_STALE")
+        }
+        return snapshot
     }
 
     override suspend fun image(): ImageFrame {
         access.prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
             throw ScreenImageUnavailable(denied.code, denied.message)
         }
-        return super.image()
+        val expected = generation()
+        val frame = super.image()
+        if (!valid(expected)) throw ScreenImageUnavailable("SERVICE_NOT_CONNECTED")
+        return frame
     }
 
     override suspend fun act(action: ScreenAction): ActResult {
         access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
             return ActResult.Failed(denied.code, null)
         }
+        val expected = generation()
+        return try {
+            val result = dispatch(action, expected)
+            if (valid(expected)) result else ActResult.Failed("ACTION_UNVERIFIED", null)
+        } catch (_: ScreenTreeUnavailable) {
+            ActResult.Failed("ACTION_UNVERIFIED", null)
+        }
+    }
+
+    private suspend fun dispatch(action: ScreenAction, expected: Long): ActResult {
+        if (requireService<PermissionManager>().status(Permission.OVERLAY) != PermissionState.GRANTED) {
+            return super.act(action)
+        }
         return when (val cue = phoneCue(action, ::locate)) {
             is PhoneCue.Reject -> ActResult.Failed(cue.code, null)
             PhoneCue.Skip -> super.act(action)
             is PhoneCue.Arrive -> pointer.afterArrival(cue.x.toFloat(), cue.y.toFloat()) {
-                super.act(action)
+                if (valid(expected)) super.act(action) else ActResult.Failed("NODE_STALE", null)
             }
             is PhoneCue.Glide -> pointer.glide(
                 cue.x1.toFloat(),
@@ -72,6 +110,7 @@ class PhoneDisplayScreen(
                 cue.y2.toFloat(),
                 cue.durationMs,
             ) {
+                if (!valid(expected)) return@glide ActResult.Failed("NODE_STALE", null)
                 acted(
                     port.inject(
                         PointerAction.Swipe(cue.x1, cue.y1, cue.x2, cue.y2, cue.durationMs),
@@ -90,7 +129,7 @@ class PhoneDisplayScreen(
 
     private suspend fun acted(status: ActionStatus): ActResult {
         return when (status) {
-            ActionStatus.Done -> ActResult.Done(snapshot(), tabs = null)
+            ActionStatus.Done -> ActResult.Done(readSnapshot(), tabs = null)
             is ActionStatus.Failed -> ActResult.Failed(status.code, null)
         }
     }

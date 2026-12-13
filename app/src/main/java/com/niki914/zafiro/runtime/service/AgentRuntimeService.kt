@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Binder
 import android.os.DeadObjectException
 import android.os.IBinder
+import android.os.RemoteException
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
@@ -48,12 +49,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.milliseconds
 import com.niki914.zafiro.app.R as AppR
 
 class AgentRuntimeService : Service() {
@@ -71,6 +73,7 @@ class AgentRuntimeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Metrics.markColdStart("service")
         when (intent?.action) {
             ResidentNotificationBuilder.ACTION_STOP -> {
                 Logger.i(LOG_TAG, "Resident notification: Stop clicked")
@@ -105,6 +108,9 @@ class AgentRuntimeService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? {
         if (!validateCaller()) return null
+        val callingPackages = packageManager.getPackagesForUid(Binder.getCallingUid())
+        val isHost = callingPackages?.any { HostApp.fromPackageName(it) != null } == true
+        Metrics.markColdStart(if (isHost) "assistant" else "service")
         boundClientsCount++
         return StubImpl()
     }
@@ -149,6 +155,7 @@ class AgentRuntimeService : Service() {
         const val ACTION_START_RESIDENT = "com.niki914.zafiro.action.START_RESIDENT"
         const val ACTION_STOP_RESIDENT = "com.niki914.zafiro.action.STOP_RESIDENT"
         private const val MAX_QUERY_LENGTH = 8192
+        private const val FRAME_THROTTLE_MS = 80L
         private const val STORE_CHANNEL_ID = "nexus_xservice_default_channel"
         private const val STORE_CHANNEL_NAME = "Zafiro"
 
@@ -231,10 +238,10 @@ class AgentRuntimeService : Service() {
                 agentManager.main
             }
             targetAgent.updateDraft { it.copy(text = q, images = emptyList(), files = emptyList()) }
-            when (targetAgent.stream()) {
+            when (targetAgent.stream("takeover")) {
                 TurnStart.Busy -> {
                     Logger.i(LOG_TAG, "submit preempting activeTurn isolated=$isIsolated")
-                    // 先登记再启动：失败路径会在 job 尾部清 activeTurn，倒序会被它抢先清成空。
+                    // WHY: register activeTurn before starting job so a fast failure cleanup cannot race and clear it first.
                     val job = scope.launch(start = CoroutineStart.LAZY) {
                         if (preemptAndStream(targetAgent, isIsolated)) {
                             executeTurn(cb, targetAgent)
@@ -273,7 +280,6 @@ class AgentRuntimeService : Service() {
             Logger.i(LOG_TAG, "turn registered callbackLinked=true isolated=$isIsolated")
         }
 
-        /** 抢占上一回合：停止并等它真正结束，再重新发起。有界重试兜住 stop 落地的窗口。 */
         private suspend fun preemptAndStream(agent: Agent, isIsolated: Boolean): Boolean {
             val started = preemptPreviousTurn(agent)
             if (started) markHostTurnStarted(agent, isIsolated)
@@ -388,7 +394,7 @@ class AgentRuntimeService : Service() {
             content: String,
             contentIntent: PendingIntent?
         ) {
-            // 只读查询只经过 PermissionManager 服务；业务方禁止直连原生权限 API（单测扫描兜底）
+            // WHY: route permission status checks through PermissionManager rather than direct OS APIs.
             if (permissionManager.status(Permission.NOTIFICATION) != PermissionState.GRANTED) return
             ensureNotificationChannel()
 
@@ -418,8 +424,7 @@ class AgentRuntimeService : Service() {
             manager.createNotificationChannel(channel)
         }
 
-        // MainActivity is launchMode=singleTask; NEW_TASK reuses the existing task
-        // and routes through onNewIntent, so no duplicate activity is created
+        // WHY: MainActivity uses launchMode=singleTask, so NEW_TASK reuses the existing task via onNewIntent.
         private fun createAppLaunchPendingIntent(): PendingIntent? {
             val intent = Intent(this@AgentRuntimeService, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -494,41 +499,40 @@ class AgentRuntimeService : Service() {
             coroutineScope {
                 val conversationJob = launch {
                     turnAgent.conversation.collect { conv ->
-                        val turn =
-                            conv.turns.find { it.id == targetTurnId } ?: conv.turns.lastOrNull()
-                        if (turn != null) {
-                            val projected =
-                                HostConversationProjector.project(turn, ::resolveErrorMessage)
-                            if (projected != lastProjected || !firstFrameSent) {
-                                frameIndex++
-                                lastProjected = projected
-                                val isFirst = !firstFrameSent
-                                firstFrameSent = true
-                                if (isFirst) {
-                                    Logger.i(
-                                        LOG_TAG,
-                                        "first render frame elapsedMs=${System.currentTimeMillis() - startedAtMs} contentLength=${projected.content.length} thinkingLength=${projected.thinking?.length ?: 0} toolsCount=${projected.tools.size}"
+                            val turn =
+                                conv.turns.find { it.id == targetTurnId } ?: conv.turns.lastOrNull()
+                            if (turn != null) {
+                                val projected =
+                                    HostConversationProjector.project(turn, ::resolveErrorMessage)
+                                if (projected != lastProjected || !firstFrameSent) {
+                                    frameIndex++
+                                    lastProjected = projected
+                                    val isFirst = !firstFrameSent
+                                    firstFrameSent = true
+                                    if (isFirst) {
+                                        Logger.i(
+                                            LOG_TAG,
+                                            "first render frame elapsedMs=${System.currentTimeMillis() - startedAtMs} contentLength=${projected.content.length} thinkingLength=${projected.thinking?.length ?: 0} toolsCount=${projected.tools.size}"
+                                        )
+                                    }
+                                    sendFrame(
+                                        callback,
+                                        RenderFrame(
+                                            content = projected.content,
+                                            thinking = projected.thinking,
+                                            isThinkingComplete = projected.isThinkingComplete,
+                                            tools = projected.tools,
+                                            isFirst = isFirst,
+                                            isFinal = false,
+                                        ),
                                     )
+                                    delay(FRAME_THROTTLE_MS)
                                 }
-                                sendFrame(
-                                    callback,
-                                    RenderFrame(
-                                        content = projected.content,
-                                        thinking = projected.thinking,
-                                        isThinkingComplete = projected.isThinkingComplete,
-                                        tools = projected.tools,
-                                        isFirst = isFirst,
-                                        isFinal = false,
-                                    ),
-                                )
                             }
                         }
-                    }
                 }
 
-                turnAgent.status
-                    .dropWhile { !it.isRunning }
-                    .first { !it.isRunning }
+                turnAgent.status.first { !it.isRunning }
                 conversationJob.cancel()
             }
 
@@ -580,8 +584,7 @@ class AgentRuntimeService : Service() {
             )
         } finally {
             val convId = turnAgent.conversation.value.id?.value ?: ""
-            // 抢占时旧回合的收尾晚于新回合的 markHostTurnStarted，无条件清理会抹掉新回合的
-            // 宿主标记；只有仍持有 activeTurn 的回合才拥有该标记。
+            // WHY: only clear host turn state if this turn still owns activeTurn, avoiding clobbering a preempting turn.
             val isCurrentTurn = activeTurn.get()?.callback === callback
             if (isCurrentTurn && convId.isNotBlank()) {
                 TurnNotificationManager.markHostTurnEnded(convId)
@@ -601,6 +604,8 @@ class AgentRuntimeService : Service() {
             callback.onFrame(frame)
         } catch (e: DeadObjectException) {
             handleBinderDeath()
+        } catch (e: RemoteException) {
+            Logger.w(LOG_TAG, "sendFrame remote error=${e::class.simpleName} msg=${e.message}")
         }
     }
 
@@ -618,8 +623,6 @@ class AgentRuntimeService : Service() {
     private fun handleBinderDeath() {
         val turn = activeTurn.getAndSet(null) ?: return
         turn.job.cancel()
-        // TODO: 宿主（如 Breeno）进程被系统强杀时，AMS 解绑导致后台 Service 失去绑定上下文，
-        // 进而引发网络套接字受限或级联 Stream interrupted。此问题涉及跨进程服务生命周期与系统级保活架构，后续专门迭代处理。
         Logger.i(LOG_TAG, "binder died, cancelled host frame collector without stopping agent")
     }
 
@@ -635,13 +638,7 @@ private const val PREEMPT_TAG = "niki914_zafiro_AgentRuntimeService"
 private const val PREEMPT_MAX_ATTEMPTS = 3
 private const val PREEMPT_STOP_TIMEOUT_MS = 10_000L
 
-/**
- * 停止正在运行的回合并等它真正落地，再重新发起；有界重试兜住 stop 的异步落地窗口。
- *
- * 单独提出是为了可在不依赖 Service 的情况下验证这条重试/取消契约。
- *
- * @return 新回合是否已开始。false = 已耗尽重试或草稿为空，调用方应发回忙错误。
- */
+// WHY: extracted for unit-testing bounded stop-and-retry preemption without Service dependencies.
 internal suspend fun preemptPreviousTurn(
     agent: Agent,
     maxAttempts: Int = PREEMPT_MAX_ATTEMPTS,
@@ -662,7 +659,7 @@ internal suspend fun preemptPreviousTurn(
             return@repeat
         }
         val streamStartMs = System.currentTimeMillis()
-        val result = agent.stream()
+        val result = agent.stream("takeover")
         Logger.i(
             PREEMPT_TAG,
             "preempt stage attempt=${attempt + 1} stopWaitMs=$stopWaitMs " +

@@ -9,6 +9,7 @@ import com.niki914.logging.Logger
 import com.niki914.shizuku.internal.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
@@ -74,13 +75,17 @@ object ShizukuUserServiceManager {
         }
         if (!success) return null
 
-        val remote = withTimeoutOrNull(timeoutMillis) { deferred.await() }
-        if (remote == null) {
-            Logger.w(TAG, "bindUserService timed out after ${timeoutMillis}ms for ${serviceClass.simpleName}")
-            withContext(Dispatchers.Main.immediate) {
-                runCatchingCancellable { Shizuku.unbindUserService(args, connection, true) }
+        var acquired = false
+        val remote = try {
+            val service = withTimeoutOrNull(timeoutMillis) { deferred.await() } ?: return null
+            acquired = true
+            service
+        } finally {
+            if (!acquired) withContext(NonCancellable + Dispatchers.Main.immediate) {
+                if (isBound.compareAndSet(true, false)) {
+                    runCatchingCancellable { Shizuku.unbindUserService(args, connection, true) }
+                }
             }
-            return null
         }
 
         return object : ShizukuUserServiceConnection<T> {

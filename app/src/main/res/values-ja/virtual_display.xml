@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">画面操作</string>
+    <string name="vd_shizuku_ready">Shizuku に接続済み</string>
+    <string name="vd_shizuku_off">Shizuku を起動</string>
+    <string name="vd_agent">エージェントの操作を許可</string>
+    <string name="vd_auto">ユーザー補助を有効にして自動復旧</string>
+    <string name="vd_auto_info">Shizuku で Zafiro のサービスを有効にし、切断時に再接続します。Android 側でサービスをオフにすると自動復旧は停止します。</string>
+    <string name="vd_phone_use_desc">同意すると、エージェントはユーザー補助を通じて画面を読み取り、アプリを操作できます。</string>
+    <string name="vd_landscape">新しい仮想画面を横向きにする</string>
+    <string name="vd_disconnected">ユーザー補助が未接続です</string>
+    <string name="vd_attempt">ユーザー補助に再接続中 · %1$d/2</string>
+    <string name="vd_reactivate">再度有効にする</string>
+    <string name="vd_retry">再試行</string>
+    <string name="vd_overlay_ready">フローティングプレビューを許可済み</string>
+    <string name="vd_old_android">仮想画面の読み取りには Android 11 以降が必要です。</string>
+    <string name="vd_locked">端末のロックを解除してください。</string>
+    <string name="vd_open_failed">この端末ではページを開けません。</string>
+    <string name="vd_check">接続を確認</string>
+    <string name="vd_access_off">ユーザー補助はオフです。手動操作は可能です。</string>
+    <string name="vd_access_wait">ユーザー補助はオンです。接続を待っています。</string>
+    <string name="vd_access_ready">ユーザー補助が接続され、画面の要素を読み取れます。</string>
+    <string name="vd_access_settings">ユーザー補助の設定を開く</string>
+    <string name="vd_agent_consent">エージェントにアプリ起動、スクリーンショットと画面操作を許可します。要素の読み取りや操作にはユーザー補助、プレビューやポインターには他のアプリの上に表示する権限が必要です。</string>
+    <string name="vd_shizuku_denied">Shizuku で Zafiro を許可してください。</string>
+    <string name="vd_shizuku_bind">Shizuku の画面サービスに接続できませんでした。</string>
+    <string name="vd_connection_lost">接続が切れました。仮想ディスプレイを再度開いてください。</string>
+    <string name="vd_overlay_required">プレビューには他のアプリの上に表示する権限が必要です。</string>
+    <string name="vd_back_failed">この仮想ディスプレイでは戻れません。</string>
+</resources>

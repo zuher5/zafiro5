@@ -1,3 +1,4 @@
+// 保护：工具必须保留屏幕操作错误码及会话隔离。
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.zafiro.api.screen.ActResult
@@ -13,12 +14,14 @@ import com.niki914.zafiro.api.screen.ScreenId
 import com.niki914.zafiro.api.screen.ScreenInfo
 import com.niki914.zafiro.api.screen.ScreenKind
 import com.niki914.zafiro.api.screen.ScreenSnapshot
+import com.niki914.zafiro.api.screen.ScreenTreeUnavailable
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.screen.SemanticToken
 import com.niki914.zafiro.api.screen.SemanticType
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.Target
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.chat.agentic.AgentTenantContext
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
@@ -36,7 +39,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// 保护：屏幕工具把 screen / token / 坐标 / uri / kind 交到 Screens，漏传时模型会打到错误的屏。
 class ScreenToolsTest {
     private val phone = ScreenId("phone")
     private lateinit var screen: RecordingScreen
@@ -65,6 +67,13 @@ class ScreenToolsTest {
         assertEquals("tree", result.payload)
         assertEquals(1, screen.snapshots)
         assertNull(screen.action)
+    }
+
+    @Test
+    fun unavailableServiceIsNotReportedAsAnEmptyScreen() = runTest {
+        screen.failure = ScreenTreeUnavailable("offline", "SERVICE_NOT_CONNECTED")
+        assertEquals("SERVICE_NOT_CONNECTED", invokeOperation("""{"screen":"phone","operation":"read"}""").code)
+        assertEquals("SERVICE_NOT_CONNECTED", invokeOperation("""{"screen":"phone","operation":"search","keywords":["ok"]}""").code)
     }
 
     @Test
@@ -188,7 +197,18 @@ class ScreenToolsTest {
         val result = invokeText("screens", """{"operation":"open","kind":"virtual_display"}""")
 
         assertEquals(OpenKind.VirtualDisplay, screens.opened)
+        assertEquals(VirtualDisplayOrientation.Portrait, screens.openedOrientation)
         assertTrue(result.payload.startsWith("vd-1\t"))
+    }
+
+    @Test
+    fun openForwardsLandscapeOrientation() = runTest {
+        invokeText(
+            "screens",
+            """{"operation":"open","kind":"virtual_display","orientation":"landscape"}""",
+        )
+
+        assertEquals(VirtualDisplayOrientation.Landscape, screens.openedOrientation)
     }
 
     @Test
@@ -249,6 +269,7 @@ class ScreenToolsTest {
     ) : Screen {
         override val kind: ScreenKind = ScreenKind.Phone
         var snapshots: Int = 0
+        var failure: ScreenTreeUnavailable? = null
         var images: Int = 0
         var action: ScreenAction? = null
         var shown: ShowTarget? = null
@@ -265,6 +286,7 @@ class ScreenToolsTest {
 
         override suspend fun snapshot(): ScreenSnapshot {
             snapshots += 1
+            failure?.let { throw it }
             return snap
         }
 
@@ -289,6 +311,7 @@ class ScreenToolsTest {
         var screenOwnerConversationId: String? = null,
     ) : Screens {
         var opened: OpenKind? = null
+        var openedOrientation: VirtualDisplayOrientation? = null
 
         override fun list(callerConversationId: String?): List<ScreenInfo> {
             return listOf(ScreenInfo(screen.id, screen.kind, 100, 200))
@@ -302,8 +325,13 @@ class ScreenToolsTest {
             return screen
         }
 
-        override suspend fun open(kind: OpenKind, ownerConversationId: String?): OpenResult {
+        override suspend fun open(
+            kind: OpenKind,
+            ownerConversationId: String?,
+            orientation: VirtualDisplayOrientation,
+        ): OpenResult {
             opened = kind
+            openedOrientation = orientation
             return OpenResult.Opened(
                 ScreenInfo(ScreenId("vd-1"), ScreenKind.VirtualDisplay, 1080, 2400),
             )

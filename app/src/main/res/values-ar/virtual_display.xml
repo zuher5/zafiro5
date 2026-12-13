@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">التحكم بالشاشة</string>
+    <string name="vd_shizuku_ready">تم الاتصال بـ Shizuku</string>
+    <string name="vd_shizuku_off">تشغيل Shizuku</string>
+    <string name="vd_agent">السماح للوكيل بالتحكم</string>
+    <string name="vd_auto">تفعيل إمكانية الوصول واستعادة الاتصال تلقائيًا</string>
+    <string name="vd_auto_info">يستخدم Zafiro تطبيق Shizuku لتفعيل الخدمة الآن وإعادة الاتصال عند انقطاعه. يؤدي إيقاف الخدمة في Android إلى إيقاف الاستعادة التلقائية.</string>
+    <string name="vd_phone_use_desc">بعد موافقتك، يستخدم الوكيل إمكانية الوصول لقراءة الشاشة والتفاعل مع التطبيقات.</string>
+    <string name="vd_landscape">الوضع الأفقي للشاشات الافتراضية الجديدة</string>
+    <string name="vd_disconnected">انقطع الاتصال بخدمة إمكانية الوصول</string>
+    <string name="vd_attempt">جارٍ إعادة الاتصال بالخدمة · %1$d/2</string>
+    <string name="vd_reactivate">إعادة التفعيل</string>
+    <string name="vd_retry">إعادة المحاولة</string>
+    <string name="vd_overlay_ready">تم السماح بالمعاينة العائمة</string>
+    <string name="vd_old_android">تتطلب قراءة الشاشات الافتراضية Android 11 أو أحدث.</string>
+    <string name="vd_locked">افتح قفل الجهاز للمتابعة.</string>
+    <string name="vd_open_failed">تعذر فتح الصفحة على هذا الجهاز.</string>
+    <string name="vd_check">فحص الاتصال</string>
+    <string name="vd_access_off">إمكانية الوصول متوقفة. يمكنك التحكم يدويًا.</string>
+    <string name="vd_access_wait">إمكانية الوصول مفعّلة. بانتظار اتصال الخدمة.</string>
+    <string name="vd_access_ready">الخدمة متصلة ويمكنها قراءة عناصر الشاشة.</string>
+    <string name="vd_access_settings">إعدادات إمكانية الوصول</string>
+    <string name="vd_agent_consent">اسمح للوكيل بفتح التطبيقات والتقاط الصور والتحكم بالشاشة. تتطلب قراءة العناصر وتنفيذ الإجراءات خدمة إمكانية الوصول. تحتاج المعاينة والمؤشر إلى إذن الظهور فوق التطبيقات.</string>
+    <string name="vd_shizuku_denied">اسمح لتطبيق Zafiro في Shizuku.</string>
+    <string name="vd_shizuku_bind">تعذّر الاتصال بخدمة الشاشة في Shizuku.</string>
+    <string name="vd_connection_lost">انقطع الاتصال. افتح الشاشة الافتراضية مجددًا.</string>
+    <string name="vd_overlay_required">اسمح بالظهور فوق التطبيقات لعرض المعاينة.</string>
+    <string name="vd_back_failed">تعذّر الرجوع على هذه الشاشة الافتراضية.</string>
+</resources>

@@ -9,19 +9,11 @@ import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.model.ApprovalDecision
 import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.runtime.service.AgentRuntimeService
-import com.niki914.zafiro.service.requireService
+import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/**
- * 常驻通知生命周期与授权决议管理器。
- *
- * 核心设计：
- * - 对应悬浮球 [FloatingBallOverlayManager]，作为常驻通知状态载体的控制中枢；
- * - 实现 [Approver] 并向 [AgentControl] 注册，与悬浮球、Compose 授权对话框并发协作；
- * - 驱动 [AgentRuntimeService] 的前台服务启停与实时状态/操作同步。
- */
 object ResidentNotificationManager {
 
     private const val TAG = "niki914_zafiro_ResidentNotificationManager"
@@ -62,7 +54,7 @@ object ResidentNotificationManager {
     fun start(context: Context) {
         Logger.i(TAG, "Starting resident notification")
         if (!approverRegistered) {
-            val agentControl = runCatching { requireService<AgentControl>() }.getOrNull()
+            val agentControl = findService<AgentControl>()
             agentControl?.addApprover(residentApprover)
             approverRegistered = true
         }
@@ -80,7 +72,7 @@ object ResidentNotificationManager {
     fun stop(context: Context) {
         Logger.i(TAG, "Stopping resident notification")
         if (approverRegistered) {
-            val agentControl = runCatching { requireService<AgentControl>() }.getOrNull()
+            val agentControl = findService<AgentControl>()
             agentControl?.removeApprover(residentApprover)
             approverRegistered = false
         }
@@ -100,7 +92,7 @@ object ResidentNotificationManager {
     }
 
     internal fun resetForTest() {
-        val agentControl = runCatching { requireService<AgentControl>() }.getOrNull()
+        val agentControl = findService<AgentControl>()
         if (approverRegistered) {
             agentControl?.removeApprover(residentApprover)
             approverRegistered = false

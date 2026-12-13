@@ -1,0 +1,29 @@
+<resources>
+    <string name="vd_connection">Control de pantalla</string>
+    <string name="vd_shizuku_ready">Shizuku conectado</string>
+    <string name="vd_shizuku_off">Iniciar Shizuku</string>
+    <string name="vd_agent">Permitir el control al agente</string>
+    <string name="vd_auto">Activar y recuperar Accesibilidad</string>
+    <string name="vd_auto_info">Usa Shizuku para activar Zafiro y volver a conectarlo si se interrumpe el servicio. La recuperación se detiene si desactivas el servicio en Android.</string>
+    <string name="vd_phone_use_desc">Con tu consentimiento, el agente usa Accesibilidad para leer la pantalla e interactuar con las aplicaciones.</string>
+    <string name="vd_landscape">Nuevas pantallas virtuales en horizontal</string>
+    <string name="vd_disconnected">Accesibilidad sin conexión</string>
+    <string name="vd_attempt">Reconectando Accesibilidad · %1$d/2</string>
+    <string name="vd_reactivate">Volver a activar</string>
+    <string name="vd_retry">Reintentar</string>
+    <string name="vd_overlay_ready">Vista previa flotante permitida</string>
+    <string name="vd_old_android">Se necesita Android 11 o posterior para leer pantallas virtuales.</string>
+    <string name="vd_locked">Desbloquea el dispositivo para continuar.</string>
+    <string name="vd_open_failed">No se pudo abrir la página en este dispositivo.</string>
+    <string name="vd_check">Comprobar conexión</string>
+    <string name="vd_access_off">Accesibilidad desactivada. El control manual sigue disponible.</string>
+    <string name="vd_access_wait">Accesibilidad activada. Esperando conexión.</string>
+    <string name="vd_access_ready">Accesibilidad conectada. Se pueden leer los elementos de la pantalla.</string>
+    <string name="vd_access_settings">Ajustes de accesibilidad</string>
+    <string name="vd_agent_consent">Permite que el agente abra aplicaciones, haga capturas y controle la pantalla. Leer elementos y realizar acciones requiere Accesibilidad. La vista previa y el puntero necesitan permiso para mostrarse sobre otras aplicaciones.</string>
+    <string name="vd_shizuku_denied">Autoriza a Zafiro en Shizuku.</string>
+    <string name="vd_shizuku_bind">No se pudo conectar al servicio de pantalla de Shizuku.</string>
+    <string name="vd_connection_lost">Se perdió la conexión. Vuelve a abrir la pantalla virtual.</string>
+    <string name="vd_overlay_required">Permite la superposición para mostrar la vista previa.</string>
+    <string name="vd_back_failed">No se puede volver atrás en esta pantalla virtual.</string>
+</resources>

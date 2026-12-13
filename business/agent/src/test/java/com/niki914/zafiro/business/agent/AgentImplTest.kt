@@ -1,6 +1,7 @@
 // 保护：Agent 状态机重置、草稿镜像、权限裁决与会话绑定/加载生命周期契约。
 // 命令确认上点拒绝时，只有开关打开才把本回合停成打断；屏幕授权、弃权凑成的拒绝、允许、开关关闭或没装配置都不停。
 // githooks:ignore-file file-token-limit
+// WHY: 保护：长工具回合中每段提交后 contextTokens 须立即刷新；回填仅限终态时用量环在回合结束前停摆。
 package com.niki914.zafiro.business.agent
 
 import com.niki914.logging.Backend
@@ -9,8 +10,10 @@ import com.niki914.logging.Logger
 import com.niki914.okia.conversation.ConversationEntry
 import com.niki914.xsettings.XSettings
 import com.niki914.okia.conversation.SessionSnapshot
+import com.niki914.okia.message.AssistantMessage
 import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
+import com.niki914.okia.message.Usage
 import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.AgentState
@@ -24,6 +27,7 @@ import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.chat.LlmStreamEvent
+import com.niki914.zafiro.chat.ToolCallStatus
 import com.niki914.zafiro.chat.compaction.Compactor
 import com.niki914.zafiro.service.ServiceRegistry
 import com.niki914.zafiro.service.installService
@@ -159,7 +163,6 @@ class AgentImplTest {
             nonPersistentAgent.engine.openSession(snapshot)
             nonPersistentAgent.applySessionId(ConversationId("conv-1"))
 
-            // Generator that fails gracefully
             nonPersistentAgent.engine.compactor = Compactor(
                 summaryGenerator = { _, _ -> throw RuntimeException("Network error during summary") }
             )
@@ -177,7 +180,6 @@ class AgentImplTest {
             }
             assertFalse("Round did not finish in time", nonPersistentAgent.isRoundActive)
 
-            // Failed compaction must rollback to original turns, leaving zero traces
             val turns = nonPersistentAgent.conversation.value.turns
             assertEquals(initialTurnsCount, turns.size)
             assertFalse(turns.any { it.isCompactedDivider })
@@ -335,12 +337,10 @@ class AgentImplTest {
             agent.decideApproval(request)
         }
 
-        // 此时尚无 Approver，状态为 WaitingApproval 且协程持续挂起
         delay(50)
         assertTrue(deferred.isActive)
         assertTrue(agent.status.value is AgentState.WaitingApproval)
 
-        // 外部（如切换到前台后）接入 Approver
         agent.addApprover(approverOf(ApprovalDecision.Allow))
 
         val decision = deferred.await()
@@ -368,6 +368,63 @@ class AgentImplTest {
 
         agent.foldForTest(LlmStreamEvent.TextDelta(delta = "hello", fullText = "hello"))
         assertEquals(sessionId, agent.conversation.value.id)
+    }
+
+    @Test
+    fun fold_midTurnEvent_refreshesContextTokensFromLatestSegmentUsage() = runBlocking {
+        val fakeHost = object : RuntimeHostGateway {
+            override suspend fun postNotification(
+                title: String,
+                content: String,
+                uri: String?
+            ): Boolean = true
+        }
+        RuntimeEnvironment.install(RuntimeBridge(settings = StubRuntimeSettingsGateway(), host = fakeHost))
+        try {
+            val nonPersistentAgent = AgentImpl(isPersistent = false)
+            nonPersistentAgent.engine.openSession(
+                SessionSnapshot(
+                    id = "conv-ctx",
+                    leafId = "e2",
+                    version = 1,
+                    entries = listOf(
+                        ConversationEntry(
+                            id = "e1",
+                            parentId = null,
+                            timestamp = 1L,
+                            message = Message.User(listOf(ContentBlock.Text("hi"))),
+                        ),
+                        ConversationEntry(
+                            id = "e2",
+                            parentId = "e1",
+                            timestamp = 2L,
+                            message = Message.Assistant(
+                                AssistantMessage(
+                                    content = listOf(ContentBlock.Text("ok")),
+                                    usage = Usage(inputTokens = 40_000, cacheReadTokens = 10_000),
+                                )
+                            ),
+                        ),
+                    ),
+                )
+            )
+            var retries = 0
+            while (
+                nonPersistentAgent.engine.currentConversation.value
+                    ?.history?.lastOrNull()?.message !is Message.Assistant &&
+                retries++ < 200
+            ) {
+                delay(10)
+            }
+
+            nonPersistentAgent.foldForTest(
+                LlmStreamEvent.ToolSucceeded(call = ToolCallStatus(name = "dummy"))
+            )
+
+            assertEquals(50_000L, nonPersistentAgent.conversation.value.contextTokens)
+        } finally {
+            RuntimeEnvironment.clearForTest()
+        }
     }
 
     @Test
@@ -434,11 +491,7 @@ class AgentImplTest {
         }
     }
 
-    /**
-     * 回合卡在读配置上，并在这条回合协程里做一次裁决。
-     * 这样拒绝后的 stop() 取消的是自己所在的回合，能拦住「在回合里 join 自己」的死锁。
-     * [stopOnDeny] 为 null 表示没装配置，按关闭处理。
-     */
+    // WHY: blocking readLlmConfig inside the round lets stop() on deny cancel its own round coroutine to catch self-join deadlocks.
     private suspend fun openHungRound(
         stopOnDeny: Boolean?,
         request: ApprovalRequest,

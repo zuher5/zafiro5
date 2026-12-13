@@ -17,6 +17,7 @@ import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.DraftImage
+import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.business.agent.AgentImpl.Companion.STATUS_TEXT_THROTTLE_MS
@@ -50,13 +51,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import com.niki914.okia.conversation.Conversation as OkiaConversation
 
-/**
- * `Agent` 的实现类。
- *
- * 每个实例持有一个独立的底层会话引擎 [engine]，具备完全独立的草稿、会话树、执行状态。
- * - [isPersistent] 为 true 时（主前台对话）：首轮自动建档并写入 Room，支持加载历史会话；
- * - [isPersistent] 为 false 时（瞬态任务对话）：纯内存运行，不写 Room 历史，不污染本地数据。
- */
 class AgentImpl(
     val engine: AgentSessionEngine = AgentSessionEngine(),
     val isPersistent: Boolean = true,
@@ -71,7 +65,6 @@ class AgentImpl(
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + coroutineExceptionHandler)
 
-    /** 持久化端口：仅当 isPersistent == true 时由 app 侧提供并在组合根 install。 */
     private fun store(): ConversationStore_Tmp = requireService()
 
     private companion object {
@@ -82,14 +75,22 @@ class AgentImpl(
 
     private val draftFlow = MutableStateFlow(Draft())
     private val conversationFlow = MutableStateFlow(Conversation())
-    private val statusFlow = MutableStateFlow<AgentState>(AgentState.Idle())
-    private val approvalFlow = MutableStateFlow<ApprovalRequest?>(null)
+    @Volatile private var engineState: AgentState = AgentState.Idle()
+    @Volatile private var pendingApproval: ApprovalRequest? = null
+    private val combinedStatus = MutableStateFlow<AgentState>(AgentState.Idle())
 
     private val roundActive = MutableStateFlow(false)
     internal val isRoundActive: Boolean get() = roundActive.value
     private var streamJob: Job? = null
     private var roundToken = 0
     private var roundEndedReportedToken = 0
+    private var isCompactRound = false
+    private var turnToolCount = 0
+    private var turnHasThinking = false
+    private var turnHasUsage = false
+    private var turnStartedAtNs = 0L
+    private var turnSourceForTelemetry = "chat"
+    private var turnFirstTokenReported = false
     private var lastStatusEmitMs = 0L
 
     private var reduced = Reduced(Conversation())
@@ -98,11 +99,6 @@ class AgentImpl(
     override val conversation: StateFlow<Conversation> = conversationFlow.asStateFlow()
     override val draft: StateFlow<Draft> = draftFlow.asStateFlow()
 
-    /**
-     * 分子取 [conversation]（回合结束/载入/重置都会改它），分母取引擎当前生效配置的窗口。
-     * 两者任一变化即重算，不需要在 [stream]/[load]/[bindConfig]/[discard] 里各自记账，
-     * 也不会漏掉 [clearForTest]。
-     */
     override val contextUsage: StateFlow<ContextUsage?> =
         combine(conversationFlow, engine.contextWindowTokens) { conversation, windowTokens ->
             conversation.contextTokens?.let { usedTokens ->
@@ -110,10 +106,18 @@ class AgentImpl(
             }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    override val status: StateFlow<AgentState> =
-        combine(statusFlow, approvalFlow) { engineState, pending ->
-            pending?.let { AgentState.WaitingApproval(it) } ?: engineState
-        }.stateIn(scope, SharingStarted.Eagerly, AgentState.Idle())
+    override val status: StateFlow<AgentState> = combinedStatus.asStateFlow()
+
+    // WHY: status must be synchronously readable immediately after stream()/stop() mutate it; a derived StateFlow (combine+stateIn) lags the mutation and stale reads race with consumers.
+    private fun syncStatus() {
+        combinedStatus.value =
+            pendingApproval?.let { AgentState.WaitingApproval(it) } ?: engineState
+    }
+
+    private fun setEngineState(state: AgentState) {
+        engineState = state
+        syncStatus()
+    }
 
     private val approvalMutex = Mutex()
 
@@ -152,7 +156,9 @@ class AgentImpl(
         }
     }
 
-    override fun stream(): TurnStart {
+    override fun stream(): TurnStart = stream("chat")
+
+    override fun stream(source: String): TurnStart {
         val draft = draftFlow.value
         if (draft.text.isBlank() && draft.images.isEmpty() && draft.files.isEmpty()) {
             return TurnStart.DraftEmpty
@@ -165,6 +171,7 @@ class AgentImpl(
                 query.trim().equals("/compact", ignoreCase = true)
 
         if (isCompactCommand) {
+            isCompactRound = true
             draftFlow.value = Draft()
             val token = ++roundToken
             reducedStatus = AgentStateReducer.startRound()
@@ -174,9 +181,10 @@ class AgentImpl(
             streamJob = scope.launch {
                 try {
                     runCatchingCancellable {
-                        ensureConversation(query)
+                        ensureConversation(query, source)
                         val compacted = engine.compact(force = true)
                         if (compacted) {
+                            Metrics.chatCompact("manual")
                             foldWith(ConversationReducer.markCompacted(conversationFlow.value))
                         } else {
                             foldWith(Reduced(previousConversation))
@@ -189,7 +197,10 @@ class AgentImpl(
                     foldWith(Reduced(previousConversation))
                     throw e
                 } finally {
-                    if (roundToken == token && statusFlow.value !is AgentState.Stopping) {
+                    if (roundToken == token) {
+                        isCompactRound = false
+                    }
+                    if (roundToken == token && engineState !is AgentState.Stopping) {
                         reducedStatus = AgentStateReducer.reset()
                         emitStatus(reducedStatus.status)
                         streamJob = null
@@ -199,6 +210,14 @@ class AgentImpl(
             }
             return TurnStart.Started
         }
+
+        isCompactRound = false
+        turnToolCount = 0
+        turnHasThinking = false
+        turnHasUsage = false
+        turnFirstTokenReported = false
+        turnStartedAtNs = 0L
+        turnSourceForTelemetry = source
 
         val images = draft.images.mapNotNull { image ->
             when (image) {
@@ -210,17 +229,26 @@ class AgentImpl(
         val contentImages = images.map {
             ContentBlock.Image(it.path, it.mimeType ?: USER_IMAGE_MIME)
         }
+        val hasText = query.isNotBlank()
+        val hasImages = images.isNotEmpty() || draft.images.isNotEmpty()
+        val hasFiles = files.isNotEmpty()
+        val modality = when {
+            listOf(hasText, hasImages, hasFiles).count { it } > 1 -> "mixed"
+            hasImages -> "image"
+            hasFiles -> "file"
+            else -> "text"
+        }
         draftFlow.value = Draft()
         reducedStatus = AgentStateReducer.startRound()
         emitStatus(reducedStatus.status)
         foldWith(ConversationReducer.startTurn(conversationFlow.value, query, images, files))
-        Metrics.chatTurnStart(hasAttachment = images.isNotEmpty() || files.isNotEmpty())
+        Metrics.chatTurnStart(modality)
 
         val token = ++roundToken
         streamJob = scope.launch {
             try {
                 runCatchingCancellable {
-                    val conversationId = ensureConversation(query)
+                    val conversationId = ensureConversation(query, source)
                     Logger.i(
                         LOG_TAG,
                         "round started conversationId=${conversationId.value} queryLength=${query.length}"
@@ -239,12 +267,12 @@ class AgentImpl(
                     else {
                         reducedStatus = AgentStateReducer.interrupt(reducedStatus)
                         emitStatus(reducedStatus.status)
-                        notifyTurnEnd(token, "error_model")
+                        notifyTurnEnd(token, "error_unknown")
                     }
                 }
             } finally {
-                if (roundToken == token && statusFlow.value !is AgentState.Stopping) {
-                    if (statusFlow.value.isRunning) {
+                if (roundToken == token && engineState !is AgentState.Stopping) {
+                    if (engineState.isRunning) {
                         reducedStatus = AgentStateReducer.interrupt(reducedStatus)
                         emitStatus(reducedStatus.status)
                     }
@@ -257,14 +285,14 @@ class AgentImpl(
     }
 
     override fun stop() {
-        if (!roundActive.value || statusFlow.value is AgentState.Stopping) return
-        notifyTurnEnd(roundToken, "stopped")
+        if (!roundActive.value || engineState is AgentState.Stopping) return
+        if (!isCompactRound) {
+            notifyTurnEnd(roundToken, stopTurnStatus())
+        }
 
         activeApproval?.result?.complete(ApprovalDecision.Deny)
 
-        // 写回唯一真源 reduced（不是只改派生流）：只写 conversationFlow 的话，之后
-        // 任何一条 fold（如流终态守卫那条 Error）都会按旧快照重算整棵树，把刚标记为
-        // 打断的工具块复活成转圈。
+        // WHY: must update reduced (not only conversationFlow) so subsequent fold() calls do not overwrite interrupted tool blocks with stale snapshots.
         foldWith(reduced.copy(conversation = ConversationReducer.interrupt(reduced.conversation)))
         reducedStatus = AgentStateReducer.stopping(reducedStatus)
         emitStatus(reducedStatus.status)
@@ -365,8 +393,12 @@ class AgentImpl(
                         val decision = app.decide(request)
                         decisions[app] = decision
                         if (decision != ApprovalDecision.Abstain) {
-                            result.complete(decision)
-                            onSettled(decision)
+                            if (result.complete(decision)) {
+                                Metrics.approvalDecision(
+                                    if (decision == ApprovalDecision.Allow) "allow" else "deny"
+                                )
+                                onSettled(decision)
+                            }
                         } else {
                             checkAllAbstained()
                         }
@@ -385,7 +417,9 @@ class AgentImpl(
 
         private fun checkAllAbstained() {
             if (jobs.isNotEmpty() && jobs.keys.all { decisions[it] == ApprovalDecision.Abstain } && !result.isCompleted) {
-                result.complete(ApprovalDecision.Deny)
+                if (result.complete(ApprovalDecision.Deny)) {
+                    Metrics.approvalDecision("abstain")
+                }
             }
         }
     }
@@ -405,10 +439,7 @@ class AgentImpl(
         activeApproval?.detach(approver)
     }
 
-    /**
-     * 只认命令确认框上的点拒绝。弃权凑成的拒绝、屏幕授权拒绝都不停回合。
-     * 没装配置时按关闭，模型看到拒绝后继续。
-     */
+    // WHY: only stop the round on explicit ToolExecution denial when stopRoundOnCommandDeny is enabled; abstention-derived denials or missing config continue.
     private fun stopRoundAfterDeniedCommand(
         decision: ApprovalDecision,
         request: ApprovalRequest,
@@ -419,10 +450,6 @@ class AgentImpl(
         stop()
     }
 
-    /**
-     * 并发询问所有已注册的 Approver，首个非 Abstain 决策胜出。
-     * 若当前在后台运行（无 Approver 接入），则挂起等待，直到前台换绑或外部接入裁决。
-     */
     override suspend fun decideApproval(request: ApprovalRequest): ApprovalDecision =
         approvalMutex.withLock {
             coroutineScope {
@@ -431,42 +458,42 @@ class AgentImpl(
                     stopRoundAfterDeniedCommand(decision, request)
                 }
                 activeApproval = approval
-                approvalFlow.value = request
+                pendingApproval = request
+                syncStatus()
 
                 approvers.forEach { approval.attach(it) }
 
                 try {
                     deferred.await()
                 } finally {
-                    approvalFlow.value = null
+                    pendingApproval = null
+                    syncStatus()
                     activeApproval = null
                     approval.jobs.values.forEach { it.cancel() }
                 }
             }
         }
 
-    /** 单测复位：进程内单例状态跨用例保留（同 `LLMController.resetForTest`）。 */
     internal fun clearForTest() {
         releaseRound()
         approvers.clear()
         activeApproval = null
-        approvalFlow.value = null
+        pendingApproval = null
         reduced = Reduced(Conversation())
         conversationFlow.value = Conversation()
         draftFlow.value = Draft()
         reducedStatus = AgentStateReducer.reset()
-        statusFlow.value = reducedStatus.status
+        setEngineState(reducedStatus.status)
         lastStatusEmitMs = 0L
         engine.bindConfig("")
     }
 
-    // ── 内部 ────────────────────────────────────────────────────────────────
-
-    /** 退役当前回合的门禁：旧回合的 finally 不再改它（token 已推进）。 */
+    // WHY: advancing roundToken invalidates the previous round's finally block so it cannot clobber the new round.
     private fun releaseRound() {
-        if (roundActive.value) {
-            notifyTurnEnd(roundToken, "stopped")
+        if (roundActive.value && !isCompactRound) {
+            notifyTurnEnd(roundToken, stopTurnStatus())
         }
+        isCompactRound = false
         roundToken++
         roundActive.value = false
         activeApproval?.result?.complete(ApprovalDecision.Deny)
@@ -474,18 +501,24 @@ class AgentImpl(
         streamJob = null
     }
 
-    /** 会话树 id 即 Room 会话 id（okia 惰性建实例，首轮发起时建档）。 */
-    private suspend fun ensureConversation(firstUserInput: String): ConversationId {
+    private suspend fun ensureConversation(firstUserInput: String, source: String): ConversationId {
         conversationFlow.value.id?.let { return it }
         val sessionId = ConversationId(engine.ensureSession())
+        var created = false
         if (isPersistent) {
             if (store().exists(sessionId)) {
                 Logger.i(LOG_TAG, "conversation reused id=${sessionId.value}")
             } else {
                 store().create(sessionId, firstUserInput, engine.boundConfigId)
                 Logger.i(LOG_TAG, "conversation created id=${sessionId.value}")
+                created = true
             }
             store().setLastOpened(sessionId)
+        } else {
+            created = true
+        }
+        if (created) {
+            Metrics.conversationCreate(source)
         }
         applySessionId(sessionId)
         return sessionId
@@ -498,50 +531,121 @@ class AgentImpl(
 
     private fun fold(event: LlmStreamEvent) {
         var next = ConversationReducer.reduce(reduced, event)
-        if (event is LlmStreamEvent.Completed || event is LlmStreamEvent.Error) {
-            // 回合结束：换成引擎里的最新占用。引擎快照在发事件前已更新，
-            // 此刻取到的一定包含本回合刚提交的 usage。
-            next = next.copy(
-                conversation = next.conversation.copy(
-                    contextTokens = contextTokensOf(engine.currentConversation.value)
-                        ?: next.conversation.contextTokens,
-                ),
-            )
+        // WHY: usage only changes when a segment commits, which is observable at tool events (commit precedes tool execution) and terminal events; gating on them mirrors the latest segment mid-turn without scanning history on every delta, and the equality check skips redundant copies within the same segment.
+        if (
+            event is LlmStreamEvent.ToolRunning ||
+            event is LlmStreamEvent.ToolSucceeded ||
+            event is LlmStreamEvent.ToolFailed ||
+            event is LlmStreamEvent.Completed ||
+            event is LlmStreamEvent.Error
+        ) {
+            val latestSegmentTokens = contextTokensOf(engine.currentConversation.value)
+            if (latestSegmentTokens != null && latestSegmentTokens != next.conversation.contextTokens) {
+                next = next.copy(
+                    conversation = next.conversation.copy(contextTokens = latestSegmentTokens),
+                )
+            }
         }
         foldWith(next)
         reducedStatus = AgentStateReducer.reduce(reducedStatus, event)
         publishStatus(reducedStatus.status, event)
 
         when (event) {
+            is LlmStreamEvent.RoundStarted -> {
+                turnStartedAtNs = System.nanoTime()
+            }
+            is LlmStreamEvent.ThinkingStarted -> {
+                turnHasThinking = true
+                reportFirstContentForTelemetry()
+            }
+            is LlmStreamEvent.ThinkingEnded -> {
+                turnHasThinking = true
+            }
+            is LlmStreamEvent.TextDelta, is LlmStreamEvent.ToolPending -> {
+                reportFirstContentForTelemetry()
+            }
+            is LlmStreamEvent.Retrying -> {
+                Metrics.llmRetry()
+            }
+            is LlmStreamEvent.ToolSucceeded -> {
+                turnToolCount++
+                Metrics.toolCall(engine.classifyToolForTelemetry(event.call.name))
+            }
+            is LlmStreamEvent.ToolFailed -> {
+                if (engineState !is AgentState.Stopping) {
+                    turnToolCount++
+                    Metrics.toolFail(engine.classifyToolForTelemetry(event.call.name))
+                }
+            }
             LlmStreamEvent.Completed -> {
-                if (statusFlow.value !is AgentState.Stopping) {
+                turnHasUsage = true
+                if (engineState !is AgentState.Stopping) {
                     notifyTurnEnd(roundToken, "success")
                 }
             }
             is LlmStreamEvent.Error -> {
-                if (statusFlow.value !is AgentState.Stopping) {
-                    val status = when (event.code) {
-                        LlmErrorCode.Auth, LlmErrorCode.Quota -> "error_auth_quota"
-                        LlmErrorCode.Transport, LlmErrorCode.IdleTimeout, LlmErrorCode.RetryExhausted -> "error_network"
-                        else -> "error_model"
-                    }
-                    notifyTurnEnd(roundToken, status)
+                if (event.code == LlmErrorCode.OutputTruncated) {
+                    turnHasUsage = true
+                }
+                if (engineState !is AgentState.Stopping) {
+                    notifyTurnEnd(roundToken, errorStatusOf(event.code))
                 }
             }
             else -> Unit
         }
     }
 
+    private fun reportFirstContentForTelemetry() {
+        if (turnFirstTokenReported || turnStartedAtNs <= 0L) return
+        turnFirstTokenReported = true
+        Metrics.llmFirstToken(
+            turnSourceForTelemetry,
+            (System.nanoTime() - turnStartedAtNs) / 1_000_000L,
+        )
+    }
+
+    private fun stopTurnStatus(): String {
+        val hadTool = turnToolCount > 0 ||
+            pendingApproval != null ||
+            reduced.conversation.turns.lastOrNull()?.blocks?.any { it is TurnBlock.Tool } == true
+        return if (hadTool) "stopped_tool" else "stopped_chat"
+    }
+
+    private fun errorStatusOf(code: LlmErrorCode?): String = when (code) {
+        LlmErrorCode.ConfigRequired -> "error_config_required"
+        LlmErrorCode.TurnConflict -> "error_turn_conflict"
+        LlmErrorCode.Auth -> "error_auth"
+        LlmErrorCode.Quota -> "error_quota"
+        LlmErrorCode.RateLimit -> "error_rate_limit"
+        LlmErrorCode.Overloaded -> "error_overloaded"
+        LlmErrorCode.Transport -> "error_transport"
+        LlmErrorCode.Parse -> "error_parse"
+        LlmErrorCode.RetryExhausted -> "error_retry_exhausted"
+        LlmErrorCode.HookFailed -> "error_hook_failed"
+        LlmErrorCode.ToolExecutionFailed -> "error_tool_execution_failed"
+        LlmErrorCode.IdleTimeout -> "error_idle_timeout"
+        LlmErrorCode.OutputTruncated -> "error_output_truncated"
+        LlmErrorCode.Repetition -> "error_repetition"
+        null -> "error_unknown"
+    }
+
     private fun notifyTurnEnd(token: Int, status: String) {
         if (roundEndedReportedToken == token) return
         roundEndedReportedToken = token
         Metrics.chatTurnEnd(status)
+        engine.activeModel.value?.let { Metrics.modelTurn(it) }
+        if (turnHasThinking) {
+            Metrics.thinkingTurn()
+        }
+        val blockToolCount = reduced.conversation.turns.lastOrNull()?.blocks?.count {
+            it is TurnBlock.Tool
+        } ?: 0
+        Metrics.turnDepth(maxOf(turnToolCount, blockToolCount))
+        if (turnHasUsage || turnToolCount > 0) {
+            contextTokensOf(engine.currentConversation.value)?.let { Metrics.contextBucket(it) }
+        }
     }
 
-    /**
-     * 当前上下文占用：live 优先（本轮流式中的 usage 一旦上报即最新），
-     * 未上报时回落到历史最后一条带记账的助手响应。
-     */
     private fun contextTokensOf(conversation: OkiaConversation?): Long? {
         conversation?.live?.usage?.contextTokens?.let { return it }
         return conversation?.history?.asReversed()?.firstNotNullOfOrNull { entry ->
@@ -549,41 +653,34 @@ class AgentImpl(
         }
     }
 
-    /**
-     * 状态发射门：换态/终态/新段直通，同态纯文本增长按 [STATUS_TEXT_THROTTLE_MS] 节流。
-     *
-     * 节流只是少发射中间值：每次换态/终态都用 reducer 手里的全量值直通，
-     * 所以订阅方最终收敛无损（StateFlow 的 conflated 语义）。
-     */
+    // WHY: throttling only drops intermediate text updates; state transitions and terminal events emit immediately so StateFlow converges losslessly.
     private fun publishStatus(state: AgentState, event: LlmStreamEvent) {
         val direct = when {
-            state::class != statusFlow.value::class -> true
+            state::class != engineState::class -> true
             event is LlmStreamEvent.Completed || event is LlmStreamEvent.Error -> true
             event is LlmStreamEvent.TextDelta && event.isSegmentStart -> true
             else -> false
         }
         if (direct) {
-            statusFlow.value = state
+            setEngineState(state)
             lastStatusEmitMs = nowMs()
             return
         }
         if (state is AgentState.Generating || state is AgentState.Thinking) {
             if (nowMs() - lastStatusEmitMs >= STATUS_TEXT_THROTTLE_MS) {
-                statusFlow.value = state
+                setEngineState(state)
                 lastStatusEmitMs = nowMs()
             }
             return
         }
-        statusFlow.value = state
+        setEngineState(state)
         lastStatusEmitMs = nowMs()
     }
 
-    /** 节流时钟（JVM 可测；250ms 粒度下 NTP 跳变可忽略），仅供 [publishStatus]/[emitStatus] 用。 */
     private fun nowMs(): Long = System.currentTimeMillis()
 
-    /** 状态机外事件（发起/停止/打断/重置）：换态直通，不走文本节流。 */
     private fun emitStatus(state: AgentState) {
-        statusFlow.value = state
+        setEngineState(state)
         lastStatusEmitMs = nowMs()
     }
 
@@ -596,7 +693,6 @@ class AgentImpl(
         conversationFlow.value = reduced.conversation
     }
 
-    /** Pending 草稿项 → 落盘 → 归约成 Ready；失败即移除该项（消费方从状态看到它消失）。 */
     private suspend fun ingest(pending: DraftImage.Pending) {
         val ingested = runCatching { engine.ingestUserImage(pending.uri) }.getOrNull()
         updateDraft { current ->

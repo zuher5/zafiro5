@@ -1,6 +1,8 @@
 package com.niki914.zafiro.repo
 
 import com.niki914.logging.Logger
+import com.niki914.zafiro.api.AppPatchService
+import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.settings.MemoryMutationResult
 import com.niki914.zafiro.settings.RuntimeSettingsGateway
 import com.niki914.zafiro.settings.model.DEFAULT_CONTEXT_WINDOW_TOKENS
@@ -37,8 +39,7 @@ class XRepoRuntimeGateway(
         val active = target ?: doc.activeConfig()
         val memories = repo.agents.memoriesFor(agentId)
 
-        // 四级解析链（全查本地，零网络）：用户 > provider /models > OpenRouter > 兜底。
-        // 逐级按需：用户填了就完全不碰两个缓存 store，缺哪层才读哪层。
+        // WHY: 4-tier local resolution (user > provider /models > OpenRouter > default); reads caches only on miss.
         suspend fun providerFacts(): CloudModelFacts? {
             return repo.cloudFacts.providerFacts(active?.endpoint, active?.model)
         }
@@ -63,8 +64,7 @@ class XRepoRuntimeGateway(
             fallback = DEFAULT_CONTEXT_WINDOW_TOKENS,
         )
         val maxTokens = maxTokensLimit.first.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        // 取值来源必须打进日志：UI 不展示来源，而云端值常常与默认值接近（1M vs 1048576），
-        // 只看数字无法判断哪一层赢。
+        // WHY: log resolution source because cloud limits often resemble defaults (e.g. 1M vs 1048576).
         Logger.i(
             LOG_TAG,
             "token limits model=${active?.model} " +
@@ -73,8 +73,8 @@ class XRepoRuntimeGateway(
         )
         return RuntimeLlmConfig(
             provider = active?.provider.orEmpty(),
-            endpoint = active?.endpoint.orEmpty(),
-            apiKey = active?.apiKey.orEmpty(),
+            endpoint = LlmConfigSanitizer.sanitizeEndpoint(active?.endpoint.orEmpty()),
+            apiKey = LlmConfigSanitizer.sanitizeApiKey(active?.apiKey.orEmpty()),
             model = active?.model.orEmpty(),
             protocol = active?.protocol.orEmpty(),
             supportsImages = active?.supportsImages ?: false,
@@ -88,15 +88,13 @@ class XRepoRuntimeGateway(
             retryMaxAttempts = repo.llmRetryMaxAttempts(),
             repetitionSensitivity = repo.repetitionSensitivity(),
             compactionThresholdPercent = repo.contextCompactionThresholdPercent(),
-            // 空串/旧格式的 0 = 未设置：用户 > 云端 > 默认
             maxTokens = maxTokens,
             contextWindowTokens = contextWindowLimit.first,
             envContext = doc.envContext,
+            headers = active?.headers.orEmpty(),
         )
     }
 
-    /** 用户 > provider /models > OpenRouter > fallback；空串/0/负值一律视为未设置。
-     *  返回「值 to 取值来源」，来源只用于日志。 */
     private suspend fun resolveTokenCount(
         userText: String?,
         providerValue: suspend () -> Long?,
@@ -117,7 +115,12 @@ class XRepoRuntimeGateway(
     }
 
     override suspend fun loadSkill(id: String): RuntimeLoadedSkill? {
-        return repo.skills.getDetail(id)
+        val detail = repo.skills.getDetail(id)
+        // WHY: the agent writes Java right after loading app-patch, so warming the dex compiler here hides its cold start in that window; other skills skip it.
+        if (id == "app-patch" && detail?.enabled == true) {
+            findService<AppPatchService>()?.warmUpCompiler()
+        }
+        return detail
     }
 
     override suspend fun addMemory(value: String) {

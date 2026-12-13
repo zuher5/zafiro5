@@ -1,4 +1,3 @@
-// 保护：回合即时通知的分派分支（开关、前台可见性防骚扰、宿主隔离），以及通知撤销行为
 package com.niki914.zafiro.app.notification
 
 import android.app.Activity
@@ -19,7 +18,7 @@ import com.niki914.zafiro.repo.FakeDomainSettingsStore
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.ServiceRegistry
 import com.niki914.zafiro.service.installService
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,8 +61,8 @@ class TurnNotificationManagerTest {
         ServiceRegistry.clearForTest()
     }
 
-    @Test
-    fun onTurnEvent_whenDisabled_doesNotPostNotification() = runTest {
+    @Test(timeout = 30_000)
+    fun onTurnEvent_whenDisabled_doesNotPostNotification() = runBlocking {
         XRepo.setTurnNotificationEnabled(false)
 
         TurnNotificationManager.onTurnEvent(
@@ -74,8 +73,8 @@ class TurnNotificationManagerTest {
         assertTrue(fakeChannelManager.postedNotifications.isEmpty())
     }
 
-    @Test
-    fun onTurnEvent_whenVisibleInForeground_skipsNotification() = runTest {
+    @Test(timeout = 30_000)
+    fun onTurnEvent_whenVisibleInForeground_skipsNotification() = runBlocking {
         XRepo.setTurnNotificationEnabled(true)
         fakeAppService.currentActivity = mockActivity
         TurnNotificationManager.visibleConversationId = "conv-1"
@@ -88,8 +87,8 @@ class TurnNotificationManagerTest {
         assertTrue(fakeChannelManager.postedNotifications.isEmpty())
     }
 
-    @Test
-    fun onTurnEvent_whenVisibleConversationMatchesButAppInBackground_postsNotification() = runTest {
+    @Test(timeout = 30_000)
+    fun onTurnEvent_whenVisibleConversationMatchesButAppInBackground_postsNotification() = runBlocking {
         XRepo.setTurnNotificationEnabled(true)
         fakeAppService.currentActivity = null
         TurnNotificationManager.visibleConversationId = "conv-1"
@@ -106,8 +105,8 @@ class TurnNotificationManagerTest {
         )
     }
 
-    @Test
-    fun onTurnEvent_whenOtherConversationActive_postsNotification() = runTest {
+    @Test(timeout = 30_000)
+    fun onTurnEvent_whenOtherConversationActive_postsNotification() = runBlocking {
         XRepo.setTurnNotificationEnabled(true)
         fakeAppService.currentActivity = mockActivity
         TurnNotificationManager.visibleConversationId = "conv-2"
@@ -123,8 +122,8 @@ class TurnNotificationManagerTest {
         assertEquals(AppNotificationChannel.Alerts, post.channel)
     }
 
-    @Test
-    fun onTurnEvent_whenTriggeredByHost_skipsNotification() = runTest {
+    @Test(timeout = 30_000)
+    fun onTurnEvent_whenTriggeredByHost_skipsNotification() = runBlocking {
         XRepo.setTurnNotificationEnabled(true)
         fakeAppService.currentActivity = null
         TurnNotificationManager.markHostTurnStarted("conv-host")

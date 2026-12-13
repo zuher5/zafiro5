@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -29,15 +31,18 @@ internal class RealShizukuClient(
 
     @Suppress("DEPRECATION")
     override val isInstalled: Boolean
-        get() = runCatchingCancellable {
-            val ctx = context ?: findApplicationContext()
-            if (ctx != null) {
-                ctx.packageManager.getPackageInfo(ShizukuProvider.MANAGER_APPLICATION_ID, 0)
-                true
-            } else {
-                isBinderAlive
-            }
-        }.getOrDefault(false)
+        get() {
+            if (isBinderAlive) return true
+            return runCatchingCancellable {
+                val ctx = context ?: findApplicationContext()
+                if (ctx != null) {
+                    ctx.packageManager.getPackageInfo(ShizukuProvider.MANAGER_APPLICATION_ID, 0)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
 
     private fun findApplicationContext(): Context? {
         return runCatchingCancellable {
@@ -54,6 +59,20 @@ internal class RealShizukuClient(
         get() = isBinderAlive && runCatchingCancellable {
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
+
+    override fun availabilityChanges() = callbackFlow<Unit> {
+        val received = Shizuku.OnBinderReceivedListener { trySend(Unit) }
+        val died = Shizuku.OnBinderDeadListener { trySend(Unit) }
+        val permission = Shizuku.OnRequestPermissionResultListener { _, _ -> trySend(Unit) }
+        Shizuku.addBinderReceivedListenerSticky(received)
+        Shizuku.addBinderDeadListener(died)
+        Shizuku.addRequestPermissionResultListener(permission)
+        awaitClose {
+            Shizuku.removeBinderReceivedListener(received)
+            Shizuku.removeBinderDeadListener(died)
+            Shizuku.removeRequestPermissionResultListener(permission)
+        }
+    }
 
     override suspend fun awaitBinder(timeoutMillis: Long): Boolean {
         if (isBinderAlive) return true
@@ -155,7 +174,7 @@ internal class RealShizukuClient(
                 process?.destroy()
                 throw e
             } catch (e: Throwable) {
-                Logger.e(TAG, "exec failed [$command]", e)
+                Logger.e(TAG, "Shizuku command failed", e)
                 process?.destroy()
                 ShizukuExecResult(
                     exitCode = -1,

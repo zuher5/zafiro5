@@ -209,7 +209,7 @@
     <string name="ui_settings_about_telemetry_title">Diagnóstico y uso</string>
     <string name="ui_settings_about_telemetry_summary">Envía datos de diagnóstico anónimos para mejorar la estabilidad</string>
     <string name="ui_settings_about_telemetry_dialog_title">Diagnóstico y uso</string>
-    <string name="ui_settings_about_telemetry_dialog_text">Envía datos anónimos de diagnóstico y rendimiento para solucionar problemas y mejorar la estabilidad.\n\nNunca recopila datos personales, conversaciones ni credenciales sensibles.</string>
+    <string name="ui_settings_about_telemetry_dialog_text">Utiliza un ID de instalación aleatorio local para enviar datos anónimos de diagnóstico, rendimiento y uso de funciones y configuración para solucionar problemas y mejorar la estabilidad.\n\nNunca recopila datos personales, conversaciones, nombres personalizados ni credenciales sensibles.</string>
     <string name="ui_settings_about_telemetry_dialog_positive">Ver documentación</string>
     <string name="ui_settings_about_telemetry_dialog_negative">Listo</string>
     <string name="ui_settings_about_version">Versión</string>
@@ -232,8 +232,6 @@
     <string name="ui_settings_storage_error_clear_failed">No se pudo borrar: %1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">Función en desarrollo</string>
-    <string name="ui_todo_page_description">Estará disponible en próximas versiones.</string>
     <string name="unsaved_changes_dialog_title">Cambios sin guardar</string>
     <string name="unsaved_changes_dialog_text">¿Está seguro de que desea salir?</string>
     <string name="unsaved_changes_dialog_fields_prefix">Los siguientes cambios no se han guardado:</string>
@@ -254,6 +252,7 @@
     <string name="ui_settings_configure_error_required">Los campos obligatorios no pueden estar vacíos</string>
     <string name="ui_settings_configure_error_name_duplicate">El nombre de la configuración ya existe. Elija otro nombre.</string>
     <string name="ui_settings_configure_error_proxy_invalid">La dirección del proxy no es un URI válido</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">El nombre o valor del encabezado contiene caracteres no válidos</string>
     <string name="ui_settings_mcp_config">Configuración de MCP</string>
 
     <!-- Context Injection -->
@@ -331,6 +330,10 @@
     <string name="screen_control_consent_body">Zafiro necesita estos permisos para controlar la pantalla:\n1. Servicio de accesibilidad: leer la interfaz y realizar toques\n2. Superponer sobre otras apps: mostrar el indicador de puntero\n\nA continuación puede aparecer un aviso del sistema o una página de ajustes.</string>
     <string name="screen_control_consent_agree">Aceptar</string>
     <string name="screen_control_consent_deny">Denegar</string>
+    <string name="app_patch_consent_title">Consentimiento para hooks dinámicos</string>
+    <string name="app_patch_consent_body">A petición tuya, el agente escribirá código e inyectará hooks dinámicos en cualquier app, incluidas las del sistema y la propia Zafiro.\n\nUn hook mal escrito puede dejar el teléfono sin poder encender, atrapado en un bucle de reinicio o provocar pérdida de datos. Úsalo bajo tu responsabilidad: no nos hacemos responsables de un dispositivo inutilizable. Haz primero una copia de seguridad de tus datos importantes.\n\nLos hooks solo se activan cuando la app destino está habilitada en el alcance de LSPosed de Zafiro. Si algo sale mal, usa el modo seguro de LSPosed para recuperarte.</string>
+    <string name="app_patch_consent_agree">Aceptar</string>
+    <string name="app_patch_consent_deny">Denegar</string>
     <string name="execution_rules_field_patterns">Reglas</string>
     <string name="execution_rules_field_patterns_hint">Ejemplo: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">Introduzca una palabra clave o expresión regular por línea. El comando se interceptará si coincide con cualquiera de ellas.</string>
@@ -827,4 +830,48 @@
     <string name="masking_rules_error_delete_failed">Error al eliminar la regla de enmascaramiento: %1$s</string>
     <string name="masking_rules_delete_dialog_title">Eliminar regla de enmascaramiento</string>
     <string name="masking_rules_delete_dialog_text">¿Está seguro de que desea eliminar la regla de enmascaramiento «%1$s»? Esta acción no se puede deshacer.</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">Ejecuta JavaScript en un sandbox para encadenar herramientas y descubrir capacidades progresivamente</string>
+    <string name="mcp_service_tool_screen_operation_title">Operación de pantalla</string>
+    <string name="mcp_service_tool_screen_operation_summary">Leer una pantalla y tocar, desplazarse o escribir en ella</string>
+    <string name="mcp_service_tool_open_title">Abrir</string>
+    <string name="mcp_service_tool_open_summary">Abrir una aplicación instalada o una URI en una pantalla</string>
+    <string name="mcp_service_tool_screens_title">Pantallas</string>
+    <string name="mcp_service_tool_screens_summary">Listar, abrir o cerrar pantallas</string>
+    <string name="mcp_service_tool_screenshot_title">Captura de pantalla</string>
+    <string name="mcp_service_tool_screenshot_summary">Capturar imágenes de la pantalla para inspección visual</string>
+    <string name="mcp_service_tool_find_installed_apps_title">Buscar aplicaciones instaladas</string>
+    <string name="mcp_service_tool_find_installed_apps_summary">Consultar los paquetes instalados en el dispositivo</string>
+    <string name="mcp_service_tool_load_skill_title">Cargar habilidad</string>
+    <string name="mcp_service_tool_load_skill_summary">Leer instrucciones y documentación de habilidades</string>
+    <string name="mcp_service_tool_notify_title">Notificación del sistema</string>
+    <string name="mcp_service_tool_notify_summary">Publicar notificaciones en la barra de estado de Android</string>
+    <string name="mcp_service_tool_view_image_title">Ver imagen</string>
+    <string name="mcp_service_tool_view_image_summary">Leer y examinar archivos de imagen del almacenamiento</string>
+    <string name="mcp_service_tool_memory_title">Memoria del agente</string>
+    <string name="mcp_service_tool_memory_summary">Almacenar y recuperar hechos de memoria persistente</string>
+    <string name="mcp_service_tool_shell_title">Shell</string>
+    <string name="mcp_service_tool_shell_summary">Entorno Shell persistente local de Android</string>
+    <string name="mcp_service_tool_ssh_title">SSH</string>
+    <string name="mcp_service_tool_ssh_summary">Terminal SSH persistente remota</string>
+    <string name="mcp_service_tool_execute_python_title">Ejecutar Python</string>
+    <string name="mcp_service_tool_execute_python_summary">Ejecutar código Python arbitrario en el proceso de Python</string>
+    <string name="mcp_service_tool_py_meta_tools_title">Herramientas meta de Python</string>
+    <string name="mcp_service_tool_py_meta_tools_summary">Registrar y gestionar herramientas Python personalizadas dinámicamente</string>
+    <string name="mcp_service_custom_py_tool_fallback_summary">Herramienta Python personalizada</string>
+    <string name="mcp_service_codemode_warning_title">Advertencia al activar CodeMode</string>
+    <string name="mcp_service_codemode_warning_message">Exponer CodeMode a clientes MCP externos puede permitir que invoquen indirectamente otras herramientas desactivadas en MCP Service mediante scripts en el sandbox. ¿Activar de todos modos?</string>
+    <string name="mcp_service_codemode_warning_confirm">Activar de todos modos</string>
+    <string name="ui_settings_section_extensions">Extensiones</string>
+    <string name="ui_settings_hook">Hooks</string>
+    <string name="ui_settings_hook_summary">Gestiona los hooks escritos por el agente para ti</string>
+    <string name="ui_backup_group_hooks">Hooks</string>
+    <string name="hook_page_description">Gestiona tus hooks.</string>
+    <string name="hook_page_empty_description">Aún no hay hooks. Pide al agente en el chat que cree uno.</string>
+    <string name="hook_loading">Cargando hooks…</string>
+    <string name="hook_save_failed">Error al guardar: %1$s</string>
+    <string name="hook_status_tripped">Detenido</string>
+    <string name="hook_talk_to_agent">Pide al agente en el chat que elimine, restablezca o edite este hook.</string>
+    <string name="hook_cleanup_failed">Guardado, pero los archivos plantados no se eliminaron por completo y pueden seguir activos.</string>
 </resources>

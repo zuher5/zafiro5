@@ -24,6 +24,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -60,10 +62,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
@@ -95,18 +99,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * 虚拟屏小窗与大窗展开层（双 Window / 零系统级 Resize 架构）。
- *
- * 核心特征：
- * - **两级窗口分离架构**：
- *   - [Mini Window]：终生固定尺寸 (100dp x 220dp)，专职小窗常态、拖动吸边；
- *   - [Expanded Window]：展开时按需挂载透明窗口，形变在 Compose 内部完成；
- * - **唯一阶段来源 ([VirtualDisplayStage])**：
- *   小窗、大窗与主对话页卡片共享同一阶段流，避免选择器与运行态撕裂；
- * - **对称模糊形变**：
- *   运行态采用静图 + 实时画面模糊切换；选择器态与小窗待命图标之间采用对称模糊 + 交叉淡入淡出衔接。
- */
+// WHY: mini (100x220dp) and expanded windows never resize; Compose morphs internally to avoid SurfaceFlinger resize artifacts.
 internal data class OverlayBinding(
     val screenId: String = "",
     val frames: StateFlow<Bitmap?>,
@@ -296,7 +289,7 @@ internal object VirtualDisplayCard {
 
         val miniX = miniLayout.ballX
         val miniY = miniLayout.ballY
-        // 刚挂上的小窗还没测量，用窗口参数里的固定尺寸，避免展开起点变成 0。
+        // WHY: newly attached mini window may not be measured yet; fall back to LayoutParams size so morph origin is non-zero.
         val miniW = miniLayout.width.takeIf { it > 0 } ?: miniLayout.layoutParams?.width ?: 0
         val miniH = miniLayout.height.takeIf { it > 0 } ?: miniLayout.layoutParams?.height ?: 0
         val dockSide = miniLayout.getDockSide()
@@ -304,11 +297,12 @@ internal object VirtualDisplayCard {
         val targetWidthDp = 290.dp
         val targetWidthPx = (targetWidthDp.value * density).toInt()
 
-        val currentFrame = initialBinding.frames.value
-        val aspect = if (currentFrame != null && currentFrame.width > 0 && currentFrame.height > 0) {
-            currentFrame.height.toFloat() / currentFrame.width.toFloat()
-        } else {
-            screenHeight.toFloat() / screenWidth.toFloat()
+        val vdWidth = initialBinding.vdWidth
+        val vdHeight = initialBinding.vdHeight
+        val aspect = when {
+            vdWidth <= 0 || vdHeight <= 0 -> screenHeight.toFloat() / screenWidth.toFloat()
+            vdWidth >= vdHeight -> vdWidth.toFloat() / vdHeight.toFloat()
+            else -> vdHeight.toFloat() / vdWidth.toFloat()
         }
 
         val targetHeightDp = ((targetWidthDp * aspect) + 64.dp).coerceIn(360.dp, (screenHeight / density).dp - 64.dp)
@@ -466,9 +460,6 @@ internal object VirtualDisplayCard {
     }
 }
 
-/**
- * 小窗选择器态的待命图标视图，同时供大窗展开/收起交接帧复用以保证零闪烁。
- */
 @Composable
 private fun AppPickerStandbyGlyph(
     modifier: Modifier = Modifier,
@@ -490,9 +481,38 @@ private fun AppPickerStandbyGlyph(
     }
 }
 
-/**
- * 小窗常态渲染（Mini PIP 卡片）。
- */
+@Composable
+private fun FrameImage(
+    bitmap: ImageBitmap,
+    modifier: Modifier = Modifier,
+    blurDp: Dp = 0.dp,
+) {
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val blurModifier = if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier
+        if (bitmap.width > bitmap.height) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Screen preview",
+                modifier = Modifier
+                    .requiredSize(width = maxHeight, height = maxWidth)
+                    .graphicsLayer { rotationZ = LANDSCAPE_PREVIEW_ROTATION_DEGREES }
+                    .then(blurModifier),
+                contentScale = ContentScale.FillBounds,
+            )
+        } else {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Screen preview",
+                modifier = Modifier.fillMaxSize().then(blurModifier),
+                contentScale = ContentScale.FillBounds,
+            )
+        }
+    }
+}
+
 @Composable
 private fun MiniPreviewCard(
     frames: StateFlow<Bitmap?>,
@@ -546,12 +566,7 @@ private fun MiniPreviewCard(
                 val liveFrame = frame?.takeIf { !it.isRecycled }
                 if (liveFrame != null) {
                     val bitmap = remember(liveFrame) { liveFrame.asImageBitmap() }
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = "Screen preview",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.FillBounds,
-                    )
+                    FrameImage(bitmap = bitmap)
                 } else {
                     ZafiroLoadingIndicator(
                         color = colors.primary,
@@ -603,9 +618,6 @@ private fun MiniPreviewCard(
     }
 }
 
-/**
- * 大窗展开态核心视图（独立卡片 Window 内部流体连续膨胀，零外部遮罩，事件完全穿透）。
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ExpandedCardOverlay(
@@ -748,9 +760,20 @@ private fun ExpandedCardOverlay(
                     Modifier.pointerInteropFilter { motionEvent ->
                         if (p >= 0.99f && !isClosing && viewWidthPx > 0 && viewHeightPx > 0) {
                             val clonedEvent = MotionEvent.obtain(motionEvent)
-                            val scaleX = vdWidth.toFloat() / viewWidthPx.toFloat()
-                            val scaleY = vdHeight.toFloat() / viewHeightPx.toFloat()
-                            transformMatrix.setScale(scaleX, scaleY)
+                            val viewW = viewWidthPx.toFloat()
+                            val viewH = viewHeightPx.toFloat()
+                            val virtualW = vdWidth.toFloat()
+                            val virtualH = vdHeight.toFloat()
+                            val origin = mapPointToVirtualDisplay(0f, 0f, viewW, viewH, virtualW, virtualH)
+                            val xAxis = mapPointToVirtualDisplay(viewW, 0f, viewW, viewH, virtualW, virtualH)
+                            val yAxis = mapPointToVirtualDisplay(0f, viewH, viewW, viewH, virtualW, virtualH)
+                            transformMatrix.setPolyToPoly(
+                                floatArrayOf(0f, 0f, viewW, 0f, 0f, viewH),
+                                0,
+                                floatArrayOf(origin.first, origin.second, xAxis.first, xAxis.second, yAxis.first, yAxis.second),
+                                0,
+                                3,
+                            )
                             clonedEvent.transform(transformMatrix)
                             onTouch(clonedEvent)
                             clonedEvent.recycle()
@@ -826,14 +849,7 @@ private fun ExpandedCardOverlay(
 
                         is VirtualDisplayStage.Running -> {
                             if (morphBitmap != null) {
-                                Image(
-                                    bitmap = morphBitmap,
-                                    contentDescription = "Screen preview",
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(if (frameBlurRadiusDp > 0.dp) Modifier.blur(frameBlurRadiusDp) else Modifier),
-                                    contentScale = ContentScale.FillBounds,
-                                )
+                                FrameImage(bitmap = morphBitmap, blurDp = frameBlurRadiusDp)
                             } else {
                                 ZafiroLoadingIndicator(
                                     color = colors.primary,
@@ -912,14 +928,11 @@ private fun ExpandedCardOverlay(
 }
 
 private const val MORPH_BLUR_HOLD = 20f
+private const val LANDSCAPE_PREVIEW_ROTATION_DEGREES = 90f
 private const val EXPAND_LIVE_FROM = 0.86f
 private const val COLLAPSE_LIVE_UNTIL = 0.88f
 
-/**
- * 形变期间盖住画面的模糊。
- * 展开：中段保持模糊，实时画面在模糊退尽前接上，最后一段才对焦。
- * 收起：先在实时画面上模糊，再换成静图缩小。
- */
+// WHY: holds blur across mid-morph so the live/still frame handoff stays seamless on expand and collapse.
 private fun morphBlurRadius(progress: Float, closing: Boolean): Float {
     val p = progress.coerceIn(0f, 1f)
     val radius = if (closing) {
@@ -940,6 +953,24 @@ private fun morphBlurRadius(progress: Float, closing: Boolean): Float {
 
 private fun morphShowsLive(progress: Float, closing: Boolean): Boolean {
     return if (closing) progress > COLLAPSE_LIVE_UNTIL else progress >= EXPAND_LIVE_FROM
+}
+
+internal fun mapPointToVirtualDisplay(
+    x: Float,
+    y: Float,
+    viewWidthPx: Float,
+    viewHeightPx: Float,
+    virtualWidthPx: Float,
+    virtualHeightPx: Float,
+): Pair<Float, Float> {
+    if (virtualWidthPx < virtualHeightPx) {
+        return (x * virtualWidthPx / viewWidthPx) to (y * virtualHeightPx / viewHeightPx)
+    }
+    val dx = x - viewWidthPx / 2f
+    val dy = y - viewHeightPx / 2f
+    val layerX = dy + viewHeightPx / 2f
+    val layerY = -dx + viewWidthPx / 2f
+    return (layerX * virtualWidthPx / viewHeightPx) to (layerY * virtualHeightPx / viewWidthPx)
 }
 
 private fun copyStill(source: Bitmap?): Bitmap? {

@@ -9,8 +9,10 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.view.Display
 import android.view.InputEvent
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import com.niki914.logging.Logger
@@ -47,6 +49,7 @@ class ShizukuVirtualDisplayService : IShizukuVirtualDisplayService.Stub() {
     }
 
     override fun registerClient(token: IBinder?) {
+        require(token != null && token.isBinderAlive)
         deathWatcher.linkTo(token)
     }
 
@@ -74,7 +77,7 @@ class ShizukuVirtualDisplayService : IShizukuVirtualDisplayService.Stub() {
 
     override fun startApp(displayId: Int, packageName: String): Int {
         synchronized(launchLock) { // githooks:ignore monitor-lock 前台检查和启动必须一次做完，避免把用户正在看的应用拉走
-            if (!displays.containsKey(displayId)) return START_ERROR
+            if (!ownsDisplay(displayId)) return START_ERROR
             if (isForegroundOnMain(packageName)) return START_IN_USE_ON_MAIN
             val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
                 ?: return START_NOT_FOUND
@@ -121,10 +124,21 @@ class ShizukuVirtualDisplayService : IShizukuVirtualDisplayService.Stub() {
     override fun injectMotionEvent(displayId: Int, event: MotionEvent?) {
         if (event == null) return
         try {
-            InputInjector.inject(displayId, event)
+            if (ownsDisplay(displayId)) InputInjector.inject(displayId, event)
         } finally {
             runCatchingCancellable { event.recycle() }
         }
+    }
+
+    private fun ownsDisplay(id: Int): Boolean =
+        id > Display.DEFAULT_DISPLAY && displays[id]?.display?.isValid == true
+
+    override fun navigateBack(displayId: Int): Boolean {
+        if (!ownsDisplay(displayId)) return false
+        val now = SystemClock.uptimeMillis()
+        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)
+        return InputInjector.inject(displayId, down) &&
+            InputInjector.inject(displayId, KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
     }
 
     private fun createDisplay(
@@ -236,7 +250,7 @@ private object InputInjector {
         setDisplayIdMethod = setDisplayId
     }
 
-    fun inject(displayId: Int, event: MotionEvent): Boolean {
+    fun inject(displayId: Int, event: InputEvent): Boolean {
         val im = inputManagerInstance ?: return false
         val inject = injectMethod ?: return false
         val setDisplay = setDisplayIdMethod ?: return false

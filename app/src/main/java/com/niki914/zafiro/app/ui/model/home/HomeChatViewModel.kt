@@ -15,6 +15,7 @@ import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.screen.Screens
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.screen.VirtualDisplayCard
 import com.niki914.zafiro.app.screen.VirtualDisplayStage
@@ -84,24 +85,11 @@ internal data class HomeChatConfigDependencies(
     }
 }
 
-/**
- * 对话页的 UI 状态持有者。
- *
- * 内容与执行归 [Agent]：回合列表从 `conversation` 映射，生成中从 `status.phase` 派生，
- * 命令全部转发。本类只持有 UI 本地状态（输入框文本、展开态、操作行、标题、加载中）
- * 与打字机节流。
- *
- * 输入框文本以本类为准、单向推给 `Agent.draft`：再加一跳异步读回会加重已知的输入法
- * 乱序问题（见 `Draft` 的契约注释）。待发送图片是例外——落盘是异步的，只能从
- * `draft` 读回。
- *
- * 草稿文本的落盘按按键节流写 Room，契约明确把这一步留在 app 侧。
- */
+// WHY: input text is owned by the VM and pushed one-way to Agent.draft to avoid IME reordering; pending images are async-ingested so they are read back from draft.
 class HomeChatViewModel internal constructor(
     private val conversations: HomeConversationStore = DefaultHomeConversationStore,
-    // 节流器可注入：单测传 delayFn = {} 把放出节奏与状态机解耦（同 TextPacerTest 的用法）
     private val textPacer: TextPacer = TextPacer(),
-    // thinking 与正文在流中交织（thinking → tool → text），坐标系独立，单独实例
+    // WHY: thinking and text interleave in the stream, so each needs an independent pacer coordinate space.
     private val thinkingPacer: TextPacer = TextPacer(),
     private val configDependencies: HomeChatConfigDependencies = HomeChatConfigDependencies.Default,
 ) : ComposeMVIViewModel<HomeChatIntent, HomeChatUiState, HomeChatEffect>() {
@@ -113,19 +101,11 @@ class HomeChatViewModel internal constructor(
     private var agentObserveJob: Job? = null
     private var currentBoundAgent: Agent? = null
 
-    /**
-     * 前台审批来源：请求落到 [HomeChatUiState.pendingApproval]，
-     * UI 裁决后经 [HomeChatIntent.ResolveApproval] 回灌。
-     * 在途请求被取消（别处先结算 / 回合被停 / 本 ViewModel 销毁）时收起对话框。
-     */
     private val approvalApprover = ForegroundDialogApprover { pending ->
         updateState { copy(pendingApproval = pending) }
     }
 
-    /** 正在节流的文本块；块 id 变化 = 新段开始，节流器归零。 */
     private var pacedTextBlockId: String? = null
-
-    /** 正在节流的思考块。 */
     private var pacedThinkingBlockId: String? = null
     private var conversationBeingLoaded: String? = null
 
@@ -177,14 +157,7 @@ class HomeChatViewModel internal constructor(
             is HomeChatIntent.SwitchTurnBranch -> switchTurnBranch(intent.turnId, intent.delta)
             is HomeChatIntent.ForkAt -> forkAt(intent.turnId)
             is HomeChatIntent.RewindAt -> rewindAt(intent.turnId)
-            is HomeChatIntent.ResolveApproval -> {
-                if (intent.decision == ApprovalDecision.Allow &&
-                    uiStateFlow.value.pendingApproval is ApprovalRequest.ScreenControlConsent
-                ) {
-                    viewModelScope.launch { XRepo.setPhoneUseConsentGranted(true) }
-                }
-                approvalApprover.settle(intent.decision)
-            }
+            is HomeChatIntent.ResolveApproval -> approvalApprover.settle(intent.decision)
             HomeChatIntent.OpenConfigMenu -> {
                 refreshSavedConfigs()
                 updateState { copy(isConfigMenuVisible = true) }
@@ -299,7 +272,9 @@ class HomeChatViewModel internal constructor(
                 if (fg == null) {
                     updateState { copy(virtualDisplay = null) }
                 } else {
-                    fg.stage.collect { stage ->
+                    combine(fg.stage, fg.accessIssue, AppScreens.recovery) { stage, issue, recovery ->
+                        Triple(stage, issue, recovery)
+                    }.collect { (stage, issue, recovery) ->
                         val uiStage = when (stage) {
                             is VirtualDisplayStage.AppPicker -> HomeVirtualDisplayStage.AppPicker
                             is VirtualDisplayStage.Launching -> HomeVirtualDisplayStage.Launching(
@@ -316,6 +291,8 @@ class HomeChatViewModel internal constructor(
                                 virtualDisplay = HomeVirtualDisplayUiState(
                                     stage = uiStage,
                                     isOverlayExpanded = expanded,
+                                    accessIssue = issue?.takeUnless { it == "CHECKING" },
+                                    recoveryAttempt = recovery.attempt.takeIf { issue == "CHECKING" && recovery.running },
                                 ),
                             )
                         }
@@ -397,8 +374,6 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    // ── Agent 观察 ──────────────────────────────────────────────────────────
-
     private fun detachBoundAgent() {
         agentObserveJob?.cancel()
         agentObserveJob = null
@@ -456,13 +431,7 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    /**
-     * 契约回合 → UI 回合，尾部文本块与思考块按 [TextPacer] 节奏放出。
-     *
-     * 节流只作用于展示：`Agent.conversation` 始终是全文，这里按块 id 记住已放出的
-     * 长度，新发射到来时从已放出处继续追。`StateFlow` 合并中间发射不影响结果，
-     * 追赶的终点是最新全文。
-     */
+    // WHY: Agent.conversation holds full text while TextPacer throttles display by block ID; StateFlow conflation converges to the latest full text.
     private suspend fun applyConversation(conversation: Conversation, animateTail: Boolean = true) {
         if (conversationBeingLoaded != null && conversation.id?.value != conversationBeingLoaded) return
         val isLoadedConversation = conversation.id?.value == conversationBeingLoaded
@@ -617,7 +586,6 @@ class HomeChatViewModel internal constructor(
     }
 
     private fun refreshAutoExpandedThinking() {
-        // TODO: Move the auto-scroll decision from Compose's activeThinkingKey check into ViewModel state.
         val activeKeys = currentState.turns.flatMap { turn ->
             turn.blocks.mapIndexedNotNull { index, block ->
                 if (block is HomeChatBlock.Thinking && !block.isComplete) "${turn.id}_$index" else null
@@ -629,8 +597,6 @@ class HomeChatViewModel internal constructor(
             )
         }
     }
-
-    // ── 输入 ────────────────────────────────────────────────────────────────
 
     private fun onInputChanged(value: String) {
         updateState { copy(input = value) }
@@ -644,7 +610,6 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    /** 选图：追加一个待落盘项，实现侧完成后归约成 Ready，图片条从 `draft` 读回。 */
     private fun attachImage(uri: String) {
         agent.updateDraft { draft ->
             if (draft.images.any { it is DraftImage.Pending && it.uri == uri }) draft
@@ -663,12 +628,7 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    /**
-     * 附件：解析路径 → 缺全局文件访问权就跳设置页申请 → 拿到才加卡片。
-     *
-     * 挂起可能长达 60s（等用户从设置页回来），所以放在本协程里而不是 Compose 回调里。
-     * 失败经 effect 回吐一句 toast，不占状态。
-     */
+    // WHY: files.attach() may suspend while the user grants storage permission in Settings, so it runs here rather than in Compose.
     private suspend fun attachFile(uri: String) {
         val startedAt = System.currentTimeMillis()
         val result = runCatchingCancellable {
@@ -677,7 +637,6 @@ class HomeChatViewModel internal constructor(
             Logger.w(LOG_TAG, "attach file failed uri=$uri reason=${throwable.message}")
             FileAttachResult.Unreadable
         }
-        // uri 带着 authority + docId，ms 是用户实际感受到的耗时（权限链最长可达分钟级）
         Logger.i(
             LOG_TAG,
             "attach file result=${result::class.simpleName} ms=${System.currentTimeMillis() - startedAt} uri=$uri",
@@ -695,7 +654,6 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    /** 按 path 去重（同图片按 uri/path 去重）。 */
     private fun addFile(file: FileRef) {
         agent.updateDraft { draft ->
             if (draft.files.any { it.path == file.path }) draft
@@ -709,13 +667,7 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    /**
-     * 相机拍完：先走既有图片链路，等 ingest 把字节拷进沙箱之后再删 cache 里那份原图。
-     *
-     * 不能像入口层那样当场删：那时字节还没被拷走，删了就没源可读了。
-     * ingest 失败也删：它只是给相机写字节的落点，留着就是重复占盘，而 cache 目录
-     * 不归任何清理逻辑管。
-     */
+    // WHY: delete the camera temp file only after Agent.draft ingest settles, because the cache file is the source until copied into sandbox.
     private suspend fun attachCameraImage(uri: String, path: String) {
         val before = agent.draft.value.images.count { it is DraftImage.Ready }
         attachImage(uri)
@@ -766,20 +718,22 @@ class HomeChatViewModel internal constructor(
                         sendEffect(HomeChatEffect.NoCompactableHistory)
                         return
                     }
-                    // 透传给 agent.stream()，由 AgentImpl 拦截执行强制压缩
                 }
                 BuiltinSlashCommand.VirtualDisplay -> {
                     clearInputDraft()
                     handleOpenVirtualDisplay()
                     return
                 }
-                null -> { /* 普通消息，继续正常发送 */ }
+                null -> Unit
             }
         }
 
         val expandedInput = expandQuickPrompts(trimmedInput, configDependencies.loadQuickPrompts())
+        if (expandedInput != trimmedInput) {
+            Metrics.featureUse("quick_prompt")
+        }
         agent.updateDraft { it.copy(text = expandedInput) }
-        // stream() is synchronous; don't let it consume Pending images before AgentImpl finishes ingest.
+        // WHY: wait for all Pending images to finish ingest before synchronous agent.stream() consumes the draft.
         agent.draft.first { draft -> draft.images.none { it is DraftImage.Pending } }
         updateState { copy(isGenerating = true, unreadTurnId = null) }
         val result = agent.stream()
@@ -791,14 +745,12 @@ class HomeChatViewModel internal constructor(
             return
         }
         clearInputDraft()
-        // 输入框以本类为准：发起即清空，不从 draft 读回
         updateState {
             copy(
                 pendingImages = emptyList(),
                 pendingFiles = emptyList(),
                 activeThinkingKey = null,
-                // 旧回合的操作行随新回合消失：旧 turn 失去 isLastTurn 后
-                // canToggleUserAction 变 false，不清则操作行永远挂着无法收回
+                // WHY: clear expandedActionTurnId on send because canToggleUserAction is false for non-last turns and the row would stay stuck open.
                 expandedActionTurnId = null,
                 expandedActionSource = null,
             )
@@ -816,8 +768,6 @@ class HomeChatViewModel internal constructor(
         }
         applyConversation(agent.conversation.value, animateTail = false)
     }
-
-    // ── 会话切换 ────────────────────────────────────────────────────────────
 
     private suspend fun startNewConversation() {
         Logger.d(LOG_TAG, "start new conversation")
@@ -906,13 +856,7 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    /**
-     * 载入会话。
-     *
-     * [preferLatestBranch] 为 true 时（列表点击、冷启动恢复）先落回分支组最新的一版：
-     * 「打开这个会话」的语义是看它最新长什么样。
-     * 翻页与重新生成后的载入自带明确目标，传 false。
-     */
+    // WHY: preferLatestBranch=true resolves to the newest branch on list/cold-start open, while false targets an explicit variant.
     private suspend fun loadConversation(id: String, preferLatestBranch: Boolean = false) {
         val target = if (preferLatestBranch) {
             tryOrDefault(id) {
@@ -992,20 +936,17 @@ class HomeChatViewModel internal constructor(
         updateState { copy(unreadTurnId = null) }
     }
 
-    // ── 历史派生操作 ────────────────────────────────────────────────────────
-    // TODO(收进 Agent)：契约暂无 fork / delete 命令，组合仍留在业务侧：
-    //  仓储按回合截断派生（forkAtTurn）→ load（Agent）→ stream（Agent）。
-    //  截断点与回填内容由仓储从持久化条目算，本层只见回合下标与契约类型。
-
     private suspend fun reGenerateAt(turnId: Long) {
         if (currentState.isGenerating) return
         val currentId = agent.conversation.value.id?.value ?: return
         val result = conversations.forkAtTurn(currentId, turnId.toInt(), ForkKind.Regenerate)
             ?: return
+        Metrics.conversationCreate("regenerate")
         Logger.i(
             LOG_TAG,
             "regenerate fork sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -1046,10 +987,12 @@ class HomeChatViewModel internal constructor(
         val currentId = agent.conversation.value.id?.value ?: return
         val result = conversations.forkAtTurn(currentId, turnId.toInt(), ForkKind.Fork)
             ?: return
+        Metrics.conversationCreate("fork")
         Logger.i(
             LOG_TAG,
             "fork sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -1063,10 +1006,12 @@ class HomeChatViewModel internal constructor(
         val currentId = agent.conversation.value.id?.value ?: return
         val result = conversations.forkAtTurn(currentId, turnId.toInt(), ForkKind.Rewind)
             ?: return
+        Metrics.conversationCreate("rewind")
         Logger.i(
             LOG_TAG,
             "rewind sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -1115,8 +1060,6 @@ class HomeChatViewModel internal constructor(
         )
     }
 
-    // ── 展开态 ──────────────────────────────────────────────────────────────
-
     private fun toggleActionKey(key: String, isExpanded: Boolean) {
         updateState {
             copy(userToggledKeys = userToggledKeys + (key to isExpanded))
@@ -1135,8 +1078,6 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    // ── 内部 ────────────────────────────────────────────────────────────────
-
     private fun resetPacers() {
         textPacer.reset()
         thinkingPacer.reset()
@@ -1146,7 +1087,7 @@ class HomeChatViewModel internal constructor(
 
     override fun onCleared() {
         draftDebouncer.cancel()
-        // 在途请求交给其他来源（或按拒绝结算）；本类不再持有来源身份
+        // WHY: detach cancels any pending approval continuation so the agent falls back to other approvers or denies.
         approvalApprover.detach()
         detachBoundAgent()
         notifyForegroundConversation(null)
@@ -1157,17 +1098,16 @@ class HomeChatViewModel internal constructor(
         findService<Screens>()?.bindForegroundConversation(conversationId)
     }
 
+    private suspend fun transferVirtualDisplay(fromConversationId: String, toConversationId: String) {
+        findService<Screens>()?.transferVirtualScreen(fromConversationId, toConversationId)
+    }
+
     companion object {
         private const val LOG_TAG = "niki914_zafiro_HomeChatState"
         private const val DRAFT_SAVE_DEBOUNCE_MS = 350L
     }
 }
 
-/**
- * 前台对话框的审批来源：单槽挂起，把在途请求交给构造时传入的回调渲染，
- * 等 [settle]（用户裁决）或 [detach]（ViewModel 销毁）回灌。
- * 同一时刻只支持一个在途请求。
- */
 private class ForegroundDialogApprover(
     private val onPendingChanged: (ApprovalRequest?) -> Unit,
 ) : Approver {
@@ -1183,7 +1123,6 @@ private class ForegroundDialogApprover(
             }
         }
 
-    /** UI 裁决入口。 */
     fun settle(decision: ApprovalDecision) {
         val current = cont
         cont = null
@@ -1191,7 +1130,6 @@ private class ForegroundDialogApprover(
         current?.resume(decision)
     }
 
-    /** 注销前上报在途请求：取消挂起，让 agent 按「来源没了」继续结算。 */
     fun detach() {
         val current = cont
         cont = null

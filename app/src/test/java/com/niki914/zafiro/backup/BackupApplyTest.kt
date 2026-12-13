@@ -156,12 +156,12 @@ class BackupApplyTest {
     fun onboardingInTheFileReplacesLocal() {
         val store = harness.memoryStore()
         store.appStateJson =
-            """{"onboarding_completed":false,"phone_use_consent_granted":false,"last_notified_update_version":"1","theme_mode":"light"}"""
+            """{"onboarding_completed":false,"phone_use_consent_granted":false,"accessibility_auto_recovery":false,"last_notified_update_version":"1","theme_mode":"light"}"""
         val file = harness.rawZip(
             mapOf(
                 "manifest.json" to """{"format_version":1,"secrets":"stripped"}""",
                 "partitions/preferences.json" to
-                    """{"onboarding_completed":true,"phone_use_consent_granted":true,"last_notified_update_version":"9","theme_mode":"dark"}""",
+                    """{"onboarding_completed":true,"phone_use_consent_granted":true,"accessibility_auto_recovery":true,"last_notified_update_version":"9","theme_mode":"dark"}""",
             ),
         )
 
@@ -169,10 +169,11 @@ class BackupApplyTest {
 
         val state = parseObjectOrNull(store.appStateJson)!!
         assertEquals(
-            listOf(true, false, "1", "dark"),
+            listOf(true, false, false, "1", "dark"),
             listOf(
                 (state["onboarding_completed"] as JsonPrimitive).booleanOrNull,
                 (state["phone_use_consent_granted"] as JsonPrimitive).booleanOrNull,
+                (state["accessibility_auto_recovery"] as JsonPrimitive).booleanOrNull,
                 (state["last_notified_update_version"] as JsonPrimitive).content,
                 (state["theme_mode"] as JsonPrimitive).content,
             ),

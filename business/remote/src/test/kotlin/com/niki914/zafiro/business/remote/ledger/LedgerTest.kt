@@ -1,4 +1,3 @@
-// 保护：账页迁移写错时，同一天会发出两行，或把开页时写死的 prev、回拨、过期页和删过的日期改掉
 package com.niki914.zafiro.business.remote.ledger
 
 import com.niki914.logging.Backend
@@ -20,7 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LedgerTest {
-    /** JVM 单测没有 Android 框架，默认的 LogcatBackend 会在业务代码打日志时抛异常。 */
+    // WHY: JVM unit tests lack Android's LogcatBackend, which throws when production code logs.
     @BeforeTest
     fun silenceLogger() {
         Logger.install(object : Backend {
@@ -407,19 +406,35 @@ class LedgerTest {
     }
 
     @Test
-    fun `recording more than 64 distinct counts truncates and increments countsTruncated`() = runBlocking {
+    fun `recording more than 256 distinct counts truncates and increments countsTruncated`() = runBlocking {
         val fx = Fixture("2026-10-26")
-        for (i in 0 until 64) {
+        for (i in 0 until 256) {
             fx.ledger.record("event_$i", null, 1, emptyMap(), 16)
         }
         var page = fx.saved().pages.single()
-        assertEquals(64, page.counts.size)
+        assertEquals(256, page.counts.size)
         assertEquals(0, page.countsTruncated)
 
         fx.ledger.record("event_overflow", null, 1, emptyMap(), 16)
         page = fx.saved().pages.single()
-        assertEquals(64, page.counts.size)
+        assertEquals(256, page.counts.size)
         assertEquals(1, page.countsTruncated)
+    }
+
+    @Test
+    fun `setDayCustomMax keeps monotonic maximum and skips rev bump on smaller value`() = runBlocking {
+        val fx = Fixture("2026-10-26")
+        fx.ledger.setDayCustomMax("max_turn_tools", 4, 16)
+        val firstRev = fx.saved().pages.single().rev
+        assertEquals(CustomValue.Num(4), fx.saved().pages.single().custom["max_turn_tools"])
+
+        fx.ledger.setDayCustomMax("max_turn_tools", 2, 16)
+        assertEquals(CustomValue.Num(4), fx.saved().pages.single().custom["max_turn_tools"])
+        assertEquals(firstRev, fx.saved().pages.single().rev)
+
+        fx.ledger.setDayCustomMax("max_turn_tools", 7, 16)
+        assertEquals(CustomValue.Num(7), fx.saved().pages.single().custom["max_turn_tools"])
+        assertEquals(firstRev + 1, fx.saved().pages.single().rev)
     }
 
     @Test

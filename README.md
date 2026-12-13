@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/badge/Ask-DeepWiki-2563EB?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyQzYuNDggMiAyIDYuNDggMiAxMnM0LjQ4IDEwIDEwIDEwIDEwLTQuNDggMTAtMTBTMTcuNTIgMiAxMiAyem0xIDE3aC0ydi0yaDJ2MnptMi4wNy03Ljc1bC0uOS45MkMxMy40NSAxMi45IDEzIDEzLjUgMTMgMTV2MWgtMnYtMWMwLTEuMS40NS0yLjEgMS4wNy0yLjczbDEuMi0xLjJjLjM3LS4zNi41OS0uODYuNTktMS40MSA0IDAtMS43OS0xLjc5LTQuMTRzLTMuOTUgMS41MS00LjA4IDMuNTloLTEuOTRDNS4yIDcgOC4yNCA1IDEyIDVzNi45OCAyLjggNyA2YzAgMS4xMy0uNDUgMi4xNi0xLjkzIDMuMjV6Ii8+PC9zdmc+&labelColor=1d4ed8" alt="Ask DeepWiki"/>
   </a>
   <br/>
-  <img src="https://img.shields.io/badge/Kotlin-111.1k-a503fc?logo=kotlin&logoColor=white&style=for-the-badge&labelColor=6b02a3" alt="kotlin lines"/>
+  <img src="https://img.shields.io/badge/Kotlin-113.9k-a503fc?logo=kotlin&logoColor=white&style=for-the-badge&labelColor=6b02a3" alt="kotlin lines"/>
   <a href="https://app.codacy.com/gh/niki914/zafiro/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade">
     <img src="https://img.shields.io/badge/Codacy-Grade%20A-50f270?style=for-the-badge&logo=codacy&logoColor=white&labelColor=07ab4e" alt="Codacy"/>
   </a>
@@ -32,11 +32,11 @@
 
 Zafiro is an intelligent [BYOK](https://www.ibm.com/think/topics/byok) Agent with elegant UI design, running on Android.
 
-Zafiro is more than just a chatbot—it can perform tasks across apps through Phone-Use, with full support for Skills, MCP, and memory. It can also run Shell and Python 3 natively and wrap tools on its own to perform tasks such as web search and file downloads, or connect to a remote dev machine via SSH.
+Zafiro is more than just a chatbot—it can perform tasks across apps through Phone-Use, with full support for Skills, MCP, and memory. It can also run Shell and Python 3 natively and wrap tools on its own to perform tasks such as web search and file downloads, or connect to a remote dev machine via SSH. It can even write Xposed code for your apps and have it take effect immediately.
 
 ### Demo
 
-https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
+https://github.com/user-attachments/assets/4e8ca8cd-87db-4c41-9804-42c254d71ea7
 
 <p align="middle">
   <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/1.png?raw=true" width="13%" />
@@ -72,6 +72,7 @@ Everything else — agent runtime, Phone-Use, Skills, MCP, the UI — is upstrea
 
 - **Out-of-the-Box** - built-in BYOK support for OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter, etc.
 - **Extend as Needed** - full support for Skills, MCP, memory and a workspace — extend it your way
+- **CodeMode** - advanced progressive tool discovery on demand and chained tool calls, at lower cost
 - **Safety & Privacy** - sensitive data masking and per-command safety checks
 - **Agentic** - inspect context window usage, rewind, fork, "/" recommendations and more
 - **Local-first** - keep your sessions local with safe backup & restore
@@ -80,12 +81,13 @@ Everything else — agent runtime, Phone-Use, Skills, MCP, the UI — is upstrea
 ### Phone-Use
 
 - **Screen Interaction** - open apps, pick music, order food — all done for you, in the background
-- **Visual Screen** - a mini screen shows every step Zafiro takes
+- **Virtual Display ([Shizuku](https://github.com/rikkaapps/shizuku) required)** - tasks run silently in the background while your foreground stays untouched
 - **Stability** - leverages a11y trees, screenshots and many other ways to get the job done
 
 ### Tooling
 
 - **Shell & SSH** - run shell commands and connect to a machine like [Termux](https://github.com/termux/termux-app)
+- **Dynamic Hooks (Root required)** - write Xposed code for your apps to easily remove ads and customize as needed
 - **Python** - run Python 3 natively on your device
 - **Quick text actions** - let Zafiro handle tasks for you in just one click
 - **Android** - send notifications, launch apps, and open URLs smoothly
@@ -97,7 +99,7 @@ Everything else — agent runtime, Phone-Use, Skills, MCP, the UI — is upstrea
 - **Multilingual Support** - English, 中文, 日本語, Español, Русский and RTL languages
 - **Background Interaction** - sleek floating bubble and notification tray UI to follow up on every task
 
-## Voice Assistant Takeover (Root required)
+### Voice Assistant Takeover (Root required)
 
 Through the [LSPosed](https://github.com/lsposed/lsposed) framework, Zafiro can take over your system voice assistant — wake Breeno or XiaoAi, and Zafiro answers the questions.
 
@@ -146,7 +148,6 @@ We welcome sponsorships through the following channels:
 | Python Runtime | [Chaquopy](https://chaquo.com/chaquopy/)                             |
 | System Takeover       | [LSPosed](https://github.com/lsposed/lsposed) + [Xposed API](https://api.xposed.info/reference/packages.html)           |
 | Terminal / SSH   | [libterm](https://github.com/niki914/libterm)                        |
-| SVG Rendering      | [coil-resvg](https://github.com/hash-sequence/coil-resvg) (resvg)    |
 | G2 Rounded Corners | [Capsule](https://github.com/Kyant0/Capsule)                         |
 
 ## Build from Source
@@ -202,6 +203,8 @@ keytool -genkeypair -v -keystore my-release.jks \
 ├── xposed-api/          # Xposed event types, shared constants (shared by main app and host process)
 ├── xposed-runtime/      # Xposed runtime, hook base classes
 └── libs/
+    ├── codemode/        # CodeMode sandbox (QuickJS) and progressive tool discovery engine
+    ├── dex-compiler/    # On-device dex compiler (Java sources compiled to dex instantly)
     ├── logging/         # Logging library
     ├── okia/            # Okia Agent runtime base library
     ├── shizuku/         # Shizuku privileged API bindings & display service encapsulation

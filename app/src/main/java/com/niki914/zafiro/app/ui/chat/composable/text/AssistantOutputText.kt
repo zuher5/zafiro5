@@ -55,9 +55,11 @@ fun AssistantOutputText(
         }
     }
 
-    // 围栏块、缩进块读 codeBackground；行内代码读 inlineCodeBackground。
-    // 两者都用低一级表面，和输入栏的 surfaceContainerHigh 分开。
+    // WHY: use surfaceContainerLow for code plates so they stay visually distinct from the composer's surfaceContainerHigh.
     val codePlate = MaterialTheme.colorScheme.surfaceContainerLow
+
+    val mathAnnotator = rememberMathAnnotator()
+    val mathInlineContent = rememberMathInlineContent(text)
 
     CompositionLocalProvider(LocalUriHandler provides previewUriHandler) {
         SelectionContainer(modifier = modifier.fillMaxWidth()) {
@@ -69,6 +71,8 @@ fun AssistantOutputText(
                     inlineCodeBackground = codePlate,
                 ),
                 typography = assistantMarkdownTypography(),
+                annotator = mathAnnotator,
+                inlineContent = mathInlineContent,
                 components = assistantMarkdownComponents(),
             )
         }
@@ -110,6 +114,7 @@ private fun assistantMarkdownComponents(): MarkdownComponents = remember {
             }
         },
         checkbox = { model -> MarkdownCheckBox(model.content, model.node, model.typography.text) },
+        paragraph = { model -> MathParagraph(model) },
     )
 }
 

@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -27,10 +30,6 @@ import com.niki914.zafiro.app.ui.chat.model.ActionBodyUi
 import com.niki914.zafiro.app.ui.chat.model.ActionUiModel
 import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockIconDot
 
-/**
- * 复合步骤收纳容器内的轻量内嵌步骤行：
- * 剥离独立卡片外壳（背景、形状与过度边距），作为列表行无缝融入父容器。
- */
 @Composable
 internal fun EmbeddedActionStep(
     action: ActionUiModel,
@@ -43,7 +42,6 @@ internal fun EmbeddedActionStep(
     Column(
         modifier = modifier.fillMaxWidth(),
     ) {
-        // 单行 Header：整行具备充裕的点击热区（~38-40dp），保证无论展开收起均可精准点击
         ActionHeader(
             action = action,
             modifier = Modifier
@@ -79,7 +77,7 @@ internal fun EmbeddedActionStep(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .blockClicksWhenCollapsing(action.isExpanded)
+                    .blockClicksWhenCollapsing(action.isExpanded, action.onToggle)
                     .padding(
                         start = contentHorizontalPad,
                         end = contentHorizontalPad,
@@ -93,20 +91,57 @@ internal fun EmbeddedActionStep(
     }
 }
 
-/**
- * 在折叠/退出动画期间拦截子项轻触（如 tapToOpenViewer），防止向上收拢时误触进入全屏 Viewer；
- * 仅拦截消费点击（Down/Up），放行滑动（Move）事件，保证外层列表滑动不受任何干扰。
- */
-private fun Modifier.blockClicksWhenCollapsing(isExpanded: Boolean): Modifier =
-    if (isExpanded) this else pointerInput(Unit) {
+// WHY: consume Down/Up in Initial during the exit animation so still-layouted children cannot open the viewer; a tap there re-expands instead, while Moves pass through for list scroll.
+@Composable
+internal fun Modifier.blockClicksWhenCollapsing(
+    isExpanded: Boolean,
+    onTapWhileCollapsing: () -> Unit,
+): Modifier {
+    if (isExpanded) return this
+    val currentOnTap by rememberUpdatedState(onTapWhileCollapsing)
+    return pointerInput(Unit) {
         awaitPointerEventScope {
+            var downPosition: Offset? = null
+            var downTimeMillis = 0L
+            var cancelled = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 event.changes.forEach { change ->
-                    if (change.changedToDownIgnoreConsumed() || change.changedToUpIgnoreConsumed()) {
-                        change.consume()
+                    when {
+                        change.changedToDownIgnoreConsumed() -> {
+                            if (!change.isConsumed) {
+                                downPosition = change.position
+                                downTimeMillis = change.uptimeMillis
+                                cancelled = false
+                                change.consume()
+                            }
+                        }
+
+                        change.changedToUpIgnoreConsumed() -> {
+                            val down = downPosition
+                            if (
+                                down != null &&
+                                !cancelled &&
+                                !change.isConsumed &&
+                                change.uptimeMillis - downTimeMillis <= viewConfiguration.longPressTimeoutMillis &&
+                                (change.position - down).getDistance() <= viewConfiguration.touchSlop
+                            ) {
+                                currentOnTap()
+                            }
+                            change.consume()
+                            downPosition = null
+                            cancelled = false
+                        }
+
+                        change.pressed -> {
+                            val down = downPosition
+                            if (down != null && (change.position - down).getDistance() > viewConfiguration.touchSlop) {
+                                cancelled = true
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}

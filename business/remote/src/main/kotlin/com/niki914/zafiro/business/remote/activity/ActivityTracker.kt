@@ -12,16 +12,12 @@ import com.niki914.zafiro.business.remote.ledger.Ledger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * 主进程启动，以及进程回到前台时，把当天交给账本记为活跃。
- * 没有界面、只在后台被拉起时，[attach] 同样记当天。
- */
 internal class ActivityTracker(
     private val ledger: Ledger,
     private val versionCode: Int,
     private val scope: CoroutineScope,
     private val onActive: (suspend () -> Unit)? = null,
-    private val onColdStart: (suspend () -> Unit)? = null,
+    private val onColdStartFallback: (() -> Unit)? = null,
     private val telemetryEnabledProvider: suspend () -> Boolean = { true },
 ) : DefaultLifecycleObserver {
     private var observing = false
@@ -31,10 +27,6 @@ internal class ActivityTracker(
     @MainThread
     fun attach() {
         markToday()
-        scope.launch {
-            runCatchingCancellable { onColdStart?.invoke() }
-                .onFailure { error -> Logger.w(LOG_TAG, "冷启动回调执行失败", error) }
-        }
         if (observing) return
         val registered = runCatchingCancellable {
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
@@ -48,6 +40,7 @@ internal class ActivityTracker(
         foregroundStartMs = SystemClock.elapsedRealtime()
         if (isColdStart) {
             isColdStart = false
+            onColdStartFallback?.invoke()
         } else {
             scope.launch {
                 if (!telemetryEnabledProvider()) return@launch

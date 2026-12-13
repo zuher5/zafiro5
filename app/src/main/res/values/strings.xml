@@ -207,7 +207,7 @@
     <string name="ui_settings_about_telemetry_title">诊断与使用情况</string>
     <string name="ui_settings_about_telemetry_summary">发送匿名诊断数据，协助改进应用稳定性</string>
     <string name="ui_settings_about_telemetry_dialog_title">诊断与使用情况</string>
-    <string name="ui_settings_about_telemetry_dialog_text">发送匿名诊断与性能数据，协助排查故障并提升稳定性。\n\n绝不收集个人数据、对话内容或敏感凭据。</string>
+    <string name="ui_settings_about_telemetry_dialog_text">使用沙箱内随机安装标识，发送匿名诊断、性能及功能配置统计数据，协助排查故障并改进产品体验。\n\n绝不收集个人数据、对话内容、自定义名称或敏感凭据。</string>
     <string name="ui_settings_about_telemetry_dialog_positive">查看说明</string>
     <string name="ui_settings_about_telemetry_dialog_negative">完成</string>
     <string name="ui_settings_about_version">版本号</string>
@@ -230,8 +230,6 @@
     <string name="ui_settings_storage_error_clear_failed">清理失败：%1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">功能正在开发中</string>
-    <string name="ui_todo_page_description">将在后续版本支持，敬请期待。</string>
     <string name="unsaved_changes_dialog_title">有未保存的修改</string>
     <string name="unsaved_changes_dialog_text">确定退出吗？</string>
     <string name="unsaved_changes_dialog_fields_prefix">以下内容尚未保存：</string>
@@ -252,6 +250,7 @@
     <string name="ui_settings_configure_error_required">必填项不能为空</string>
     <string name="ui_settings_configure_error_name_duplicate">配置名称已存在，请更换后重试</string>
     <string name="ui_settings_configure_error_proxy_invalid">代理地址不是合法 URI</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">请求头名称或值包含非法字符</string>
     <string name="ui_settings_mcp_config">MCP 配置</string>
 
     <!-- Context Injection -->
@@ -329,6 +328,10 @@
     <string name="screen_control_consent_body">Zafiro 需要以下权限才能控制屏幕：\n1. 无障碍服务：读取界面、执行点按\n2. 显示在其他应用上层：显示指针指示器\n\n接下来可能会弹出系统授权框或跳转到设置页。</string>
     <string name="screen_control_consent_agree">同意</string>
     <string name="screen_control_consent_deny">拒绝</string>
+    <string name="app_patch_consent_title">高风险授权：动态 Hook</string>
+    <string name="app_patch_consent_body">Agent 将按你的要求编写代码，并把动态 Hook 注入任意应用运行，包括系统应用与 Zafiro 自身。\n\n写错的 Hook 可能让手机无法开机、陷入无限重启，甚至丢失数据。后果自负，变砖概不负责，请提前备份重要数据。\n\nHook 只在 LSPosed 管理器中为目标应用启用作用域后生效。出问题时可用 LSPosed 安全模式自救。</string>
+    <string name="app_patch_consent_agree">同意</string>
+    <string name="app_patch_consent_deny">拒绝</string>
     <string name="execution_rules_field_patterns">规则</string>
     <string name="execution_rules_field_patterns_hint">例如：\brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">每行输入一个关键字或正则表达式，命中任意一条时，拦截该命令。</string>
@@ -825,4 +828,48 @@
     <string name="masking_rules_error_delete_failed">删除脱敏规则失败：%1$s</string>
     <string name="masking_rules_delete_dialog_title">删除脱敏规则</string>
     <string name="masking_rules_delete_dialog_text">确定要删除脱敏规则「%1$s」吗？此操作不可撤销。</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">在沙箱中通过 JavaScript 编排调用工具并渐进式发现能力</string>
+    <string name="mcp_service_tool_screen_operation_title">屏幕操作</string>
+    <string name="mcp_service_tool_screen_operation_summary">读取单个屏幕并点按、滑动或输入</string>
+    <string name="mcp_service_tool_open_title">打开</string>
+    <string name="mcp_service_tool_open_summary">打开已安装应用或链接（URI）</string>
+    <string name="mcp_service_tool_screens_title">屏幕管理</string>
+    <string name="mcp_service_tool_screens_summary">列出、打开或关闭屏幕</string>
+    <string name="mcp_service_tool_screenshot_title">截屏</string>
+    <string name="mcp_service_tool_screenshot_summary">截取屏幕画面供视觉检查</string>
+    <string name="mcp_service_tool_find_installed_apps_title">查找已安装应用</string>
+    <string name="mcp_service_tool_find_installed_apps_summary">查询设备上已安装的应用</string>
+    <string name="mcp_service_tool_load_skill_title">加载技能</string>
+    <string name="mcp_service_tool_load_skill_summary">读取技能说明与文档</string>
+    <string name="mcp_service_tool_notify_title">系统通知</string>
+    <string name="mcp_service_tool_notify_summary">向 Android 状态栏发送通知</string>
+    <string name="mcp_service_tool_view_image_title">查看图片</string>
+    <string name="mcp_service_tool_view_image_summary">读取存储中的图片文件</string>
+    <string name="mcp_service_tool_memory_title">智能体记忆</string>
+    <string name="mcp_service_tool_memory_summary">存储与召回长期记忆</string>
+    <string name="mcp_service_tool_shell_title">Shell</string>
+    <string name="mcp_service_tool_shell_summary">本地 Android 持久 Shell 环境</string>
+    <string name="mcp_service_tool_ssh_title">SSH</string>
+    <string name="mcp_service_tool_ssh_summary">远程 SSH 持久终端</string>
+    <string name="mcp_service_tool_execute_python_title">执行 Python</string>
+    <string name="mcp_service_tool_execute_python_summary">在 Python 进程中执行任意 Python 代码</string>
+    <string name="mcp_service_tool_py_meta_tools_title">Python 元工具</string>
+    <string name="mcp_service_tool_py_meta_tools_summary">动态注册和管理自定义 Python 工具</string>
+    <string name="mcp_service_custom_py_tool_fallback_summary">自定义 Python 工具</string>
+    <string name="mcp_service_codemode_warning_title">启用 CodeMode 风险提示</string>
+    <string name="mcp_service_codemode_warning_message">将 CodeMode 暴露给外部 MCP 客户端后，调用方可能通过沙箱脚本间接调用当前未在 MCP Service 中开启的其他工具。确定要开启吗？</string>
+    <string name="mcp_service_codemode_warning_confirm">仍然开启</string>
+    <string name="ui_settings_section_extensions">扩展</string>
+    <string name="ui_settings_hook">Hook</string>
+    <string name="ui_settings_hook_summary">管理 Agent 为你编写的 Hook</string>
+    <string name="ui_backup_group_hooks">Hook</string>
+    <string name="hook_page_description">管理你的 Hook</string>
+    <string name="hook_page_empty_description">还没有 Hook。去对话里让 Agent 帮你创建。</string>
+    <string name="hook_loading">正在读取 Hook…</string>
+    <string name="hook_save_failed">保存失败：%1$s</string>
+    <string name="hook_status_tripped">已熔断</string>
+    <string name="hook_talk_to_agent">删除、重置或改代码，请在对话里告诉 Agent</string>
+    <string name="hook_cleanup_failed">已保存，但种植文件未能完全删除，可能仍会生效。</string>
 </resources>

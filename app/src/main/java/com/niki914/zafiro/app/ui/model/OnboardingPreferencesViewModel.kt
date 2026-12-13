@@ -3,6 +3,7 @@ package com.niki914.zafiro.app.ui.model
 import androidx.annotation.StringRes
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.business.permission.Channel
 import com.niki914.zafiro.business.permission.Permission
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
@@ -12,10 +13,6 @@ import com.niki914.zafiro.service.requireService
 import com.niki914.zafiro.settings.model.RuntimeExecutionRule
 import com.niki914.zafiro.settings.model.RuntimeExecutionRuleEnabledMode
 
-/**
- * onboarding 配置页是内置默认规则的「减配视图」：初值就是 [LocalSettingsDefaults.defaultExecutionPatterns]，
- * 用户不动它，完成时写回的就与默认逐字相同；删几条就写回剩下的。
- */
 data class OnboardingPreferencesUiState(
     val accessibilityGranted: Boolean = false,
     val overlayGranted: Boolean = false,
@@ -27,13 +24,8 @@ data class OnboardingPreferencesUiState(
     val newRuleText: String = "",
     val isRequesting: Boolean = false,
 ) {
-    /** Phone Use 行 = 无障碍 + 悬浮窗都就绪。 */
-    val phoneUseGranted: Boolean
-        get() = accessibilityGranted && overlayGranted
-
-    /** 四项全就绪：底部主按钮从「一键开启」切成「进入 Zafiro」。 */
     val allGranted: Boolean
-        get() = phoneUseGranted && notificationGranted && storageGranted
+        get() = accessibilityGranted && overlayGranted && notificationGranted && storageGranted
 }
 
 sealed interface OnboardingPreferencesIntent {
@@ -56,10 +48,6 @@ sealed interface OnboardingPreferencesEffect {
     data object NavigateToHome : OnboardingPreferencesEffect
 }
 
-/**
- * onboarding 权限配置：每行都是「点一下 → 申请 → 结果决定行状态」，不建模任何前置依赖。
- * 权限已就绪时 [ensure] 静默短路，不发请求。
- */
 class OnboardingPreferencesViewModel :
     ComposeMVIViewModel<OnboardingPreferencesIntent, OnboardingPreferencesUiState, OnboardingPreferencesEffect>() {
 
@@ -100,7 +88,7 @@ class OnboardingPreferencesViewModel :
                 overlayGranted = pm.status(Permission.OVERLAY) == PermissionState.GRANTED,
                 notificationGranted = pm.status(Permission.NOTIFICATION) == PermissionState.GRANTED,
                 storageGranted = pm.status(Permission.STORAGE) == PermissionState.GRANTED,
-                // 回显落盘值：存量用户已有一份（可能是旧默认），不能拿新默认无声覆盖他的
+                // WHY: preserve persisted rules on first load so existing users' rules are not overwritten by current defaults.
                 securityPatterns = if (isSecurityLoaded) {
                     securityPatterns
                 } else {
@@ -111,23 +99,21 @@ class OnboardingPreferencesViewModel :
         }
     }
 
-    /** 已授权直接返回 true（不发请求）；否则跑默认链，结果为准。 */
     private suspend fun ensure(permission: Permission): Boolean {
         val pm = requireService<PermissionManager>()
         if (pm.status(permission) == PermissionState.GRANTED) return true
+        if (permission == Permission.ACCESSIBILITY) {
+            return pm.request(permission, Channel.JUMP_SETTINGS).finalState == PermissionState.GRANTED
+        }
         return pm.request(permission).finalState == PermissionState.GRANTED
     }
 
     private suspend fun requestPhoneUse() {
         updateState { copy(isRequesting = true) }
         val accessibility = ensure(Permission.ACCESSIBILITY)
-        val overlay = ensure(Permission.OVERLAY)
-        if (accessibility && overlay) {
-            XRepo.setPhoneUseConsentGranted(true)
-        }
         refreshPermissions()
         updateState { copy(isRequesting = false) }
-        if (!accessibility || !overlay) toastDenied()
+        if (!accessibility) toastDenied()
     }
 
     private suspend fun requestFloatingBall() {
@@ -156,7 +142,6 @@ class OnboardingPreferencesViewModel :
         if (!granted) toastDenied()
     }
 
-    /** 一键开启：顺序跑四项的默认链，完事重查。 */
     private suspend fun requestAll() {
         updateState { copy(isRequesting = true) }
         val pm = requireService<PermissionManager>()
@@ -165,22 +150,13 @@ class OnboardingPreferencesViewModel :
             Permission.OVERLAY,
             Permission.NOTIFICATION,
             Permission.STORAGE,
-        ).forEach { permission ->
-            if (pm.status(permission) != PermissionState.GRANTED) {
-                pm.request(permission)
-            }
-        }
+        ).forEach { permission -> ensure(permission) }
         refreshPermissions()
         if (pm.status(Permission.OVERLAY) == PermissionState.GRANTED) {
             XRepo.setFloatingBallEnabled(true)
         }
         if (pm.status(Permission.NOTIFICATION) == PermissionState.GRANTED) {
             XRepo.setResidentNotificationEnabled(true)
-        }
-        if (pm.status(Permission.ACCESSIBILITY) == PermissionState.GRANTED &&
-            pm.status(Permission.OVERLAY) == PermissionState.GRANTED
-        ) {
-            XRepo.setPhoneUseConsentGranted(true)
         }
         updateState { copy(isRequesting = false) }
         if (!uiStateFlow.value.allGranted) toastDenied()
@@ -208,12 +184,6 @@ class OnboardingPreferencesViewModel :
         }
         if (pm.status(Permission.NOTIFICATION) == PermissionState.GRANTED && !XRepo.residentNotificationEnabled()) {
             XRepo.setResidentNotificationEnabled(true)
-        }
-        if (pm.status(Permission.ACCESSIBILITY) == PermissionState.GRANTED &&
-            pm.status(Permission.OVERLAY) == PermissionState.GRANTED &&
-            !XRepo.phoneUseConsentGranted()
-        ) {
-            XRepo.setPhoneUseConsentGranted(true)
         }
         XRepo.executionRules.save(
             RuntimeExecutionRule(

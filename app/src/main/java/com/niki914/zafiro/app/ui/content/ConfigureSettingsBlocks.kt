@@ -103,12 +103,12 @@ internal fun ConfigureConnectionSettingsBlock(
     onModelChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onToggleApiKeyVisibility: () -> Unit,
+    onHeadersChange: ((String) -> Unit)? = null,
     onShowModelCatalogSheet: () -> Unit = {},
     onShowAddModelDialog: () -> Unit = {},
 ) {
     val onClearActiveField = fieldController.clearActiveField
     SettingsConnectedGroup {
-        // 填写顺序：API Key → Model；Model 有目录时挤左 + 右侧按钮
         item { shape, isStandalone, _ ->
             SettingControlledExpandableTextItem(
                 field = ConfigureEditableField.ApiKey,
@@ -133,7 +133,6 @@ internal fun ConfigureConnectionSettingsBlock(
                 ),
             )
         }
-        // 双模式：有可用模型或已拉取目录时无条件展示选择按钮；否则展示添加按钮
         item { shape, isStandalone, _ ->
             val hasChoices = uiState.availableModels.isNotEmpty() || uiState.modelCatalog.isNotEmpty()
             val trailingButton: @Composable () -> Unit = {
@@ -223,16 +222,32 @@ internal fun ConfigureConnectionSettingsBlock(
                 }
             }
         }
+        if (onHeadersChange != null) {
+            item { shape, isStandalone, _ ->
+                SettingControlledExpandableTextItem(
+                    field = ConfigureEditableField.Headers,
+                    controller = fieldController,
+                    title = stringResource(R.string.mcp_field_headers),
+                    value = uiState.headersInput,
+                    onValueChange = onHeadersChange,
+                    placeholder = stringResource(R.string.mcp_field_headers_hint),
+                    description = uiState.headersErrorResId?.let { stringResource(it) },
+                    enabled = !uiState.isSaving,
+                    shape = shape,
+                    isStandaloneCard = isStandalone,
+                    minLines = 4,
+                    maxLines = 10,
+                )
+            }
+        }
     }
 }
 
-/** 模型目录按钮：复用 ZafiroScreen 左右按钮同款（Home 添加图片按钮同款）。 */
 @Composable
 private fun ModelCatalogButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    // add 按钮恒亮：不随 isSaving 变灰（只有输入框随保存态禁用）
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.primary,
     ) {
@@ -248,7 +263,6 @@ private fun ModelCatalogButton(
     }
 }
 
-/** 手动添加模型按钮：与模型目录按钮同款外观。 */
 @Composable
 private fun ModelAddButton(
     enabled: Boolean,
@@ -301,7 +315,6 @@ internal fun ConfigureProtocolSettingsBlock(
                 },
             )
         }
-        // 协议行：Value Row（点击弹选择弹窗）
         item { shape, isStandalone, _ ->
             SettingsListItem(
                 title = stringResource(R.string.ui_settings_configure_protocol_label),
@@ -315,7 +328,6 @@ internal fun ConfigureProtocolSettingsBlock(
                 },
             )
         }
-        // 思考强度：可折叠滑块（有极 8 档）
         item { shape, isStandalone, _ ->
             SettingExpandableSliderItem(
                 title = stringResource(R.string.ui_settings_configure_thinking_label),
@@ -341,7 +353,6 @@ internal fun ConfigureProtocolSettingsBlock(
                 },
             )
         }
-        // Max Tokens：留空 = 云端优先，其次默认值；服务端报输出超限时调小
         item { shape, isStandalone, _ ->
             SettingControlledExpandableTextItem(
                 field = ConfigureEditableField.MaxTokens,
@@ -358,7 +369,6 @@ internal fun ConfigureProtocolSettingsBlock(
                 maxLines = 1,
             )
         }
-        // 上下文窗口：环的分母；留空由 gateway 兜底。
         item { shape, isStandalone, _ ->
             SettingControlledExpandableTextItem(
                 field = ConfigureEditableField.ContextWindow,
@@ -377,7 +387,7 @@ internal fun ConfigureProtocolSettingsBlock(
         }
     }
 
-    // "deepseek" 协议与 openai-chat-completions 同壳，仅作存量存储值兼容，不再提供新选
+    // WHY: DeepSeek shares the openai-chat-completions protocol, so it is omitted from new selections while remaining valid in stored configs.
     val selectableProtocols = LlmProtocol.entries.filter { it != LlmProtocol.DeepSeek }
     ZafiroSingleChoiceDialog(
         visible = showProtocolDialog,

@@ -13,12 +13,6 @@ import com.niki914.zafiro.chat.agentic.currentAgentConversationId
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
-/**
- * 屏幕契约上的看和点。
- *
- * 参数原样交给 [com.niki914.zafiro.api.screen.Screen.snapshot] 或 `act`。
- * `search` 只在当次快照的节点上过滤。
- */
 class ScreenOperationBuiltin : TextResultBuiltinTool() {
     override val name: String = "screen_operation"
     override val defaultEnabled: Boolean = true
@@ -143,7 +137,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
 
     private fun captureFailure(error: ScreenTreeUnavailable): TextToolResult {
         return TextToolResult.failure(
-            code = "CAPTURE_FAILED",
+            code = error.code,
             message = error.message ?: "capture failed",
         )
     }

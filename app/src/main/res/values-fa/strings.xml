@@ -209,7 +209,7 @@
     <string name="ui_settings_about_telemetry_title">تشخیص و میزان استفاده</string>
     <string name="ui_settings_about_telemetry_summary">فرستادن داده تشخیص ناشناس برای بهتر شدن پایداری</string>
     <string name="ui_settings_about_telemetry_dialog_title">تشخیص و میزان استفاده</string>
-    <string name="ui_settings_about_telemetry_dialog_text">داده تشخیص و کارایی را به‌صورت ناشناس می‌فرستد تا خرابی‌ها پیدا شوند و پایداری بهتر شود.\n\nهرگز داده شخصی، متن گفتگو یا اطلاعات حساس را جمع نمی‌کند.</string>
+    <string name="ui_settings_about_telemetry_dialog_text">از یک شناسه نصب تصادفی محلی برای ارسال ناشناس داده‌های تشخیص، کارایی و آمار استفاده از قابلیت‌ها و پیکربندی جهت رفع خطا و بهبود پایداری استفاده می‌کند.\n\nهرگز داده شخصی، متن گفتگو، نام‌های سفارشی یا اطلاعات حساس را جمع نمی‌کند.</string>
     <string name="ui_settings_about_telemetry_dialog_positive">دیدن توضیح</string>
     <string name="ui_settings_about_telemetry_dialog_negative">تمام</string>
     <string name="ui_settings_about_version">نسخه</string>
@@ -232,8 +232,6 @@
     <string name="ui_settings_storage_error_clear_failed">پاک کردن نشد: %1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">به‌زودی</string>
-    <string name="ui_todo_page_description">در نسخه‌ای بعدی در دسترس خواهد بود.</string>
     <string name="unsaved_changes_dialog_title">تغییرهای ذخیره‌نشده</string>
     <string name="unsaved_changes_dialog_text">بدون ذخیره خارج می‌شوید؟</string>
     <string name="unsaved_changes_dialog_fields_prefix">این‌ها هنوز ذخیره نشده‌اند:</string>
@@ -254,6 +252,7 @@
     <string name="ui_settings_configure_error_required">مورد الزامی نباید خالی باشد</string>
     <string name="ui_settings_configure_error_name_duplicate">این نام پیکربندی از قبل وجود دارد. نام را عوض کنید و دوباره تلاش کنید</string>
     <string name="ui_settings_configure_error_proxy_invalid">نشانی پروکسی یک URI معتبر نیست</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">نام یا مقدار سرآیند شامل نویسه‌های نامعتبر است</string>
     <string name="ui_settings_mcp_config">پیکربندی MCP</string>
 
     <!-- Context Injection -->
@@ -331,6 +330,10 @@
     <string name="screen_control_consent_body">Zafiro برای کنترل صفحه به این مجوزها نیاز دارد:\n1. خدمت دسترس‌پذیری: خواندن رابط و انجام لمس\n2. نمایش روی برنامه‌های دیگر: نشان دادن نشانگر\n\nممکن است بعد از این کادر مجوز سیستم باز شود یا به صفحه تنظیمات بروید.</string>
     <string name="screen_control_consent_agree">موافقم</string>
     <string name="screen_control_consent_deny">رد</string>
+    <string name="app_patch_consent_title">رضایت برای هوک‌های پویا</string>
+    <string name="app_patch_consent_body">به درخواست شما، عامل کد می‌نویسد و هوک‌های پویا را به هر برنامه‌ای، از جمله برنامه‌های سیستمی و خود Zafiro، تزریق می‌کند.\n\nهوک اشتباه ممکن است مانع روشن‌شدن گوشی شود، آن را در حلقه راه‌اندازی مجدد بیندازد یا باعث از دست رفتن داده‌ها شود. استفاده با مسئولیت شماست و ما مسئول خرابی کامل دستگاه نیستیم. ابتدا از داده‌های مهم خود نسخه پشتیبان بگیرید.\n\nهوک‌ها فقط پس از فعال‌کردن برنامه هدف در محدوده LSPosed در Zafiro اثر می‌کنند. اگر مشکلی پیش آمد، از حالت امن LSPosed برای بازیابی استفاده کنید.</string>
+    <string name="app_patch_consent_agree">موافقم</string>
+    <string name="app_patch_consent_deny">رد</string>
     <string name="execution_rules_field_patterns">الگوها</string>
     <string name="execution_rules_field_patterns_hint">نمونه: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">در هر خط یک کلیدواژه یا عبارت منظم بنویسید. با مطابقت هر کدام، آن فرمان مسدود می‌شود.</string>
@@ -827,4 +830,48 @@
     <string name="masking_rules_error_delete_failed">حذف قانون پوشاندن نشد: %1$s</string>
     <string name="masking_rules_delete_dialog_title">حذف قانون پوشاندن</string>
     <string name="masking_rules_delete_dialog_text">قانون پوشاندن «%1$s» حذف شود؟ این کار برگشت‌ناپذیر است.</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">اجرای JavaScript در محیط ایزوله برای زنجیره‌سازی ابزارها و کشف تدریجی قابلیت‌ها</string>
+    <string name="mcp_service_tool_screen_operation_title">عملیات صفحه</string>
+    <string name="mcp_service_tool_screen_operation_summary">خواندن یک صفحه و ضربه‌زدن، پیمایش یا تایپ در آن</string>
+    <string name="mcp_service_tool_open_title">باز کردن</string>
+    <string name="mcp_service_tool_open_summary">باز کردن یک برنامه نصب‌شده یا یک URI در یک صفحه</string>
+    <string name="mcp_service_tool_screens_title">صفحه‌ها</string>
+    <string name="mcp_service_tool_screens_summary">فهرست‌کردن، بازکردن یا بستن صفحه‌ها</string>
+    <string name="mcp_service_tool_screenshot_title">گرفتن صفحه</string>
+    <string name="mcp_service_tool_screenshot_summary">گرفتن تصویر صفحه برای بازرسی بصری</string>
+    <string name="mcp_service_tool_find_installed_apps_title">یافتن برنامه‌های نصب‌شده</string>
+    <string name="mcp_service_tool_find_installed_apps_summary">جستجوی بسته‌های نصب‌شده روی دستگاه</string>
+    <string name="mcp_service_tool_load_skill_title">بارگذاری مهارت</string>
+    <string name="mcp_service_tool_load_skill_summary">خواندن دستورالعمل‌ها و مستندات مهارت</string>
+    <string name="mcp_service_tool_notify_title">اعلان سیستم</string>
+    <string name="mcp_service_tool_notify_summary">ارسال اعلان به نوار وضعیت Android</string>
+    <string name="mcp_service_tool_view_image_title">مشاهده تصویر</string>
+    <string name="mcp_service_tool_view_image_summary">خواندن و بررسی فایل‌های تصویر از فضای ذخیره‌سازی</string>
+    <string name="mcp_service_tool_memory_title">حافظه عامل</string>
+    <string name="mcp_service_tool_memory_summary">ذخیره و بازیابی حقایق حافظه پایدار</string>
+    <string name="mcp_service_tool_shell_title">Shell</string>
+    <string name="mcp_service_tool_shell_summary">محیط ماندگار Shell محلی Android</string>
+    <string name="mcp_service_tool_ssh_title">SSH</string>
+    <string name="mcp_service_tool_ssh_summary">ترمینال ماندگار SSH راه دور</string>
+    <string name="mcp_service_tool_execute_python_title">اجرای Python</string>
+    <string name="mcp_service_tool_execute_python_summary">اجرای کد دلخواه Python در پردازش Python</string>
+    <string name="mcp_service_tool_py_meta_tools_title">ابزارهای فرا Python</string>
+    <string name="mcp_service_tool_py_meta_tools_summary">ثبت و مدیریت پویای ابزارهای سفارشی Python</string>
+    <string name="mcp_service_custom_py_tool_fallback_summary">ابزار سفارشی Python</string>
+    <string name="mcp_service_codemode_warning_title">هشدار فعال‌سازی CodeMode</string>
+    <string name="mcp_service_codemode_warning_message">در دسترس قرار دادن CodeMode برای کلاینت‌های خارجی MCP ممکن است به آن‌ها اجازه دهد ابزارهای غیرفعال در MCP Service را به‌صورت غیرمستقیم از طریق اسکریپت‌های سندباکس فراخوانی کنند. با این حال فعال شود؟</string>
+    <string name="mcp_service_codemode_warning_confirm">فعال‌سازی در هر حال</string>
+    <string name="ui_settings_section_extensions">افزونه‌ها</string>
+    <string name="ui_settings_hook">هوک‌ها</string>
+    <string name="ui_settings_hook_summary">مدیریت هوک‌هایی که عامل برای شما نوشته است</string>
+    <string name="ui_backup_group_hooks">هوک‌ها</string>
+    <string name="hook_page_description">هوک‌های خود را مدیریت کنید.</string>
+    <string name="hook_page_empty_description">هنوز هوکی وجود ندارد. از عامل در گفتگو بخواهید یکی بسازد.</string>
+    <string name="hook_loading">در حال بارگذاری هوک‌ها…</string>
+    <string name="hook_save_failed">ذخیره ناموفق: %1$s</string>
+    <string name="hook_status_tripped">متوقف‌شده</string>
+    <string name="hook_talk_to_agent">برای حذف، بازنشانی یا ویرایش این هوک از عامل در گفتگو بخواهید.</string>
+    <string name="hook_cleanup_failed">ذخیره شد، اما فایل‌های کاشته‌شده به‌طور کامل حذف نشدند و ممکن است همچنان فعال باشند.</string>
 </resources>

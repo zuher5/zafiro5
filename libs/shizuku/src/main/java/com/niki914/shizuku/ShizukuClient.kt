@@ -1,6 +1,8 @@
 package com.niki914.shizuku
 
 import android.content.Context
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.niki914.shizuku.internal.RealShizukuClient
 
 /**
@@ -8,7 +10,7 @@ import com.niki914.shizuku.internal.RealShizukuClient
  */
 interface ShizukuClient {
 
-    /** Shizuku 客户端应用是否已安装 */
+    /** Shizuku 客户端应用是否已安装，或当前环境已存在可用的 Shizuku/Sui Binder */
     val isInstalled: Boolean
 
     /** Shizuku 服务端 Binder 是否可用 */
@@ -16,6 +18,8 @@ interface ShizukuClient {
 
     /** 当前应用是否已获取 Shizuku 权限 */
     val isAuthorized: Boolean
+
+    fun availabilityChanges(): Flow<Unit> = emptyFlow()
 
     /** 挂起等待 Binder 就绪（带超时） */
     suspend fun awaitBinder(timeoutMillis: Long = DEFAULT_BINDER_TIMEOUT_MS): Boolean
