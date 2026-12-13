@@ -3,7 +3,7 @@
 -dontwarn rikka.shizuku.**
 
 -keepclassmembers class rikka.shizuku.Shizuku {
-    private static java.lang.Process newProcess(java.lang.String[], java.lang.String[], java.lang.String);
+    private static rikka.shizuku.ShizukuRemoteProcess newProcess(java.lang.String[], java.lang.String[], java.lang.String);
 }
 
 # AIDL 接口与存根

@@ -15,6 +15,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuRemoteProcess
 import rikka.shizuku.ShizukuProvider
 import java.lang.reflect.Method
 import java.util.concurrent.TimeUnit
@@ -152,7 +153,8 @@ internal class RealShizukuClient(
                     runCatching { proc.errorStream.bufferedReader().readLines() }.getOrDefault(emptyList())
                 }
 
-                val finished = proc.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)
+                // Process.waitFor polls exitValue across Binder, which changes the exception for a running process.
+                val finished = proc.waitForTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
                 if (!finished) {
                     stdoutDeferred.cancel()
                     stderrDeferred.cancel()
@@ -184,7 +186,7 @@ internal class RealShizukuClient(
             }
         }
 
-    private fun createProcess(cmd: Array<String>): Process {
+    private fun createProcess(cmd: Array<String>): ShizukuRemoteProcess {
         val method = newProcessMethod ?: synchronized(methodLock) { // githooks:ignore monitor-lock 反射方法单例初始化
             newProcessMethod ?: Shizuku::class.java.getDeclaredMethod(
                 "newProcess",
@@ -196,7 +198,7 @@ internal class RealShizukuClient(
                 newProcessMethod = this
             }
         }
-        return method.invoke(null, cmd, null, null) as Process
+        return method.invoke(null, cmd, null, null) as ShizukuRemoteProcess
     }
 
     companion object {
