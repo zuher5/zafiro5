@@ -83,21 +83,40 @@ class AccessibilityReadinessTest {
         assertEquals(1, attempts.size)
     }
 
-    @Test fun disablingTheServiceRequiresAUserActivation() = runTest {
+    @Test fun automaticRecoveryActivatesDisabledServiceWithoutManualRetry() = runTest {
+        status = status.copy(accessibility = DENIED_BY_USER)
         val shared = coordinator { initial ->
             if (initial) update(status.copy(accessibility = GRANTED))
             GRANTED
         }
         val pending = async { shared.await() }
-        advanceTimeBy(4_000)
-        update(status.copy(accessibility = DENIED_BY_USER))
-        assertEquals("ACCESSIBILITY_UNAVAILABLE", pending.await())
-        assertEquals("ACCESSIBILITY_UNAVAILABLE", shared.await())
-        val retry = async { shared.await(userActivation = true) }
         runCurrent()
         update(status.copy(connected = true))
-        assertEquals(listOf(3_000L to false, 4_000L to true), attempts)
-        assertNull(retry.await())
+        assertNull(pending.await())
+        assertEquals(listOf(0L to true), attempts)
+    }
+
+    @Test fun disabledServiceStaysOffWhenAutoRecoveryIsOff() = runTest {
+        status = status.copy(accessibility = DENIED_BY_USER, automatic = false)
+        assertEquals("ACCESSIBILITY_UNAVAILABLE", coordinator().await())
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun failedActivationRetriesOnceAfterBackoff() = runTest {
+        status = status.copy(accessibility = DENIED_BY_USER)
+        var calls = 0
+        val shared = coordinator { initial ->
+            calls++
+            if (calls == 2) update(status.copy(accessibility = GRANTED))
+            if (calls == 1) PermissionState.FAILED else if (initial) GRANTED else PermissionState.FAILED
+        }
+        val pending = async { shared.await() }
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        update(status.copy(connected = true))
+        assertNull(pending.await())
+        assertEquals(listOf(0L to true, 5_000L to true), attempts)
     }
 
     @Test fun optOutAbortsAnInFlightRequest() = runTest {

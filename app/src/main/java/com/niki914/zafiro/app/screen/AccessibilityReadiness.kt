@@ -36,11 +36,11 @@ internal data class ScreenAccessStatus(
         else -> "SHIZUKU_UNAVAILABLE"
     }
 
-    fun blocked(activating: Boolean = false): String? = when {
+    fun blocked(): String? = when {
         !consent -> "CONSENT_DENIED"
         !unlocked -> "DEVICE_LOCKED"
         accessibility == GRANTED -> null
-        activating && automatic && accessibility == PermissionState.DENIED_BY_USER -> null
+        automatic && accessibility == PermissionState.DENIED_BY_USER -> null
         else -> "ACCESSIBILITY_UNAVAILABLE"
     }
 }
@@ -87,7 +87,7 @@ internal class AccessibilityReadiness(
                 if (cycle == null) progress.value = progress.value.copy(phase = RecoveryPhase.Ready, error = null)
                 return null
             }
-            current.blocked(userActivation)?.let { return it }
+            current.blocked()?.let { return it }
             if (cycle == null) {
                 if (!userActivation) progress.value.error?.let { return it }
                 progress.value = RecoveryState(RecoveryPhase.Waiting, startedAt = now())
@@ -127,9 +127,9 @@ internal class AccessibilityReadiness(
         }
     }
 
-    private suspend fun recover(activate: Boolean, automatic: Boolean): String? {
-        fun failure(s: ScreenAccessStatus, initial: Boolean = false): String? =
-            s.blocked(initial) ?: when {
+    private suspend fun recover(immediate: Boolean, automatic: Boolean): String? {
+        fun failure(s: ScreenAccessStatus): String? =
+            s.blocked() ?: when {
                 automatic && !s.automatic -> "SERVICE_NOT_CONNECTED"
                 else -> null
             }
@@ -138,33 +138,42 @@ internal class AccessibilityReadiness(
             withTimeoutOrNull(ms) { changes.first { stop(status()) } }
         }
 
-        if (!activate) {
-            waitForChange(if (automatic) 3_000L else 5_000L) { it.ready || failure(it) != null }
+        if (!automatic) {
+            waitForChange(5_000L) { it.ready || failure(it) != null }
+            val afterGrace = status()
+            failure(afterGrace)?.let { return it }
+            return if (afterGrace.ready) null else "SERVICE_NOT_CONNECTED"
+        }
+
+        // An enabled but unbound service may still attach on its own; a disabled one cannot.
+        if (!immediate && status().accessibility == GRANTED) {
+            waitForChange(3_000L) { it.ready || failure(it) != null }
             val afterGrace = status()
             failure(afterGrace)?.let { return it }
             if (afterGrace.ready) return null
-            if (!automatic) return "SERVICE_NOT_CONNECTED"
             if (afterGrace.shizuku != GRANTED) {
                 waitForChange(2_000L) { it.ready || failure(it) != null || it.shizuku == GRANTED }
+                failure(status())?.let { return it }
+                if (status().ready) return null
             }
         }
 
         for (number in 1..2) {
             val before = status()
-            val initial = activate && number == 1 && before.accessibility != GRANTED
-            failure(before, initial)?.let { return it }
+            failure(before)?.let { return it }
             if (before.ready) return null
             if (!before.automatic) return "SERVICE_NOT_CONNECTED"
             before.shizukuError?.let { return it }
+            val activate = before.accessibility != GRANTED
             progress.value = progress.value.copy(phase = RecoveryPhase.Requesting, attempt = number)
             val accepted = coroutineScope {
                 val interrupted = async {
                     changes.first {
                         val s = status()
-                        s.ready || failure(s, initial) != null || s.shizuku != GRANTED
+                        s.ready || failure(s) != null || s.shizuku != GRANTED
                     }
                 }
-                val call = async { request(initial) }
+                val call = async { request(activate) }
                 select<PermissionState> {
                     interrupted.onAwait { call.cancel(); PermissionState.FAILED }
                     call.onAwait { interrupted.cancel(); it }
@@ -174,16 +183,19 @@ internal class AccessibilityReadiness(
             failure(after)?.let { return it }
             if (after.ready) return null
             after.shizukuError?.let { return it }
-            if (accepted != GRANTED) return "SERVICE_NOT_CONNECTED"
-            progress.value = progress.value.copy(phase = RecoveryPhase.Connecting)
-            waitForChange(8_000L) { it.ready || failure(it) != null || it.shizuku != GRANTED }
-            val connected = status()
-            failure(connected)?.let { return it }
-            if (connected.ready) return null
-            connected.shizukuError?.let { return it }
+            if (accepted == GRANTED) {
+                progress.value = progress.value.copy(phase = RecoveryPhase.Connecting)
+                waitForChange(8_000L) { it.ready || failure(it) != null || it.shizuku != GRANTED }
+                val connected = status()
+                failure(connected)?.let { return it }
+                if (connected.ready) return null
+                connected.shizukuError?.let { return it }
+            }
             if (number == 1) {
                 progress.value = progress.value.copy(phase = RecoveryPhase.Backoff)
                 waitForChange(5_000L) { it.ready || failure(it) != null || it.shizuku != GRANTED }
+            } else if (accepted != GRANTED) {
+                return "SERVICE_NOT_CONNECTED"
             }
         }
         return "SERVICE_NOT_CONNECTED"

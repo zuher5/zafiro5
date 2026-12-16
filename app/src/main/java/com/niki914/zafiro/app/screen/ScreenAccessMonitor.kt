@@ -151,6 +151,16 @@ internal object ScreenAccessMonitor {
         scope.launch {
             ensureLoaded()
             changes.collect {
+                val current = status()
+                if (!current.ready && current.consent && current.unlocked && current.automatic &&
+                    current.shizuku == PermissionState.GRANTED && current.blocked() == null) {
+                    readiness.await()
+                }
+            }
+        }
+        scope.launch {
+            ensureLoaded()
+            changes.collect {
                 readiness.changed()
                 val current = status()
                 notices.update { entries ->
