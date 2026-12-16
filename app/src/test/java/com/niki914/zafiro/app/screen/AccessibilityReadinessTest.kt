@@ -24,6 +24,7 @@ class AccessibilityReadinessTest {
     private var status = ScreenAccessStatus(true, true, true, GRANTED, false, GRANTED)
     private val changes = MutableStateFlow(0L)
     private val attempts = mutableListOf<Pair<Long, Boolean>>()
+    private var restarts = 0
     private fun update(next: ScreenAccessStatus) {
         status = next
         changes.value++
@@ -34,6 +35,9 @@ class AccessibilityReadinessTest {
     ) = AccessibilityReadiness(this, changes, { status }, { first ->
         attempts += currentTime to first
         call(first)
+    }, {
+        restarts++
+        false
     }, { currentTime })
 
     @Test fun naturalReconnectDoesNotInvokeShizuku() = runTest {
@@ -143,6 +147,12 @@ class AccessibilityReadinessTest {
         val shared = coordinator()
         assertEquals("ACCESSIBILITY_UNAVAILABLE", shared.await(userActivation = true))
         assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun enabledServiceThatNeverBindsRestartsTheProcessOnce() = runTest {
+        assertEquals("SERVICE_NOT_CONNECTED", coordinator().await())
+        assertEquals(1, restarts)
+        assertEquals(2, attempts.size)
     }
 
     @Test fun shizukuReturningDuringNormalWaitCanAssist() = runTest {

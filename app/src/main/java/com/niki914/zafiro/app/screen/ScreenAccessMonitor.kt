@@ -55,6 +55,7 @@ internal object ScreenAccessMonitor {
     val readiness = AccessibilityReadiness(
         scope, changes, ::status,
         request = { activate -> permissions.requestAccessibilityConnection(activate) },
+        restart = { permissions.restartAccessibilityConnection() },
         now = SystemClock::elapsedRealtime,
     )
 

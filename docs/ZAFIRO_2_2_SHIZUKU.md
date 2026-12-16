@@ -46,7 +46,7 @@ Tampilkan ketiganya di **Setelan Umum → Kendali layar**. `/vd` dan kartu perca
 
 - **Baru memasang Zafiro.** Pengguna memilih aktivasi otomatis. Bila Shizuku belum siap, panel menunjukkan langkah yang kurang. Setelah pengguna menjalankan dan mengizinkan Shizuku, lanjutkan permintaan aktivasi yang sama selama penyiapan masih aktif. Menutup penyiapan membatalkan permintaan tertunda. Jangan simpan permintaan yang belum selesai untuk dijalankan saat boot.
 - **Agen sedang membaca halaman.** Bila sambungan putus dan belum kembali setelah 3 detik, kartu menampilkan “Menyambungkan kembali Aksesibilitas · 1/2” dan tombol **Batalkan**. Setelah pulih, agen membaca ulang halaman sebelum menggunakan elemen. Pembatalan tidak menutup VD.
-- **Ponsel baru dinyalakan ulang.** Begitu pengguna membuka perangkat dan Shizuku tersedia, periksa status saat Zafiro berjalan. Pengguna dengan izin yang masih aktif dapat langsung melanjutkan lewat tugas baru. Bila Android menunjukkan layanan mati, panel menawarkan **Aktifkan kembali** tanpa membuka Setelan berulang kali.
+- **Ponsel baru dinyalakan ulang.** Begitu pengguna membuka perangkat dan Shizuku tersedia, periksa status saat Zafiro berjalan. Pengguna dengan izin yang masih aktif dapat langsung melanjutkan lewat tugas baru. Bila Android menunjukkan layanan mati dan opsi otomatis menyala, Zafiro mengaktifkannya lagi lewat Shizuku tanpa membuka Setelan.
 
 ### Keputusan berdasarkan kondisi sebenarnya
 
@@ -54,13 +54,13 @@ Tampilkan ketiganya di **Setelan Umum → Kendali layar**. `/vd` dan kartu perca
 | --- | --- |
 | Pengguna memilih aktivasi pertama dan Shizuku sudah diizinkan | Minta aktivasi layanan Zafiro untuk instalasi ini. Konfirmasi status Android dan sambungan layanan. Bila Android memerlukan tindakan pengguna, tampilkan **Buka Setelan Aksesibilitas** sekali di panel. |
 | Layanan aktif dan tersambung | Lanjutkan langsung. Periksa kembali pemilik layar dan ketersediaan jendela tujuan. Pohon elemen yang kosong tidak memicu pemulihan layanan. |
-| Layanan aktif tetapi terputus | Beri Android waktu untuk menyambung sendiri. Bila opsi otomatis aktif, jalankan satu siklus pemulihan bersama melalui Shizuku yang sudah diizinkan. Selama itu kartu dan sentuhan manual tetap berfungsi. |
-| Layanan dimatikan, persetujuan dicabut, atau status tak bisa dipastikan | Hentikan operasi terkait. Saat layanan yang sebelumnya aktif hilang dari daftar Android, tangguhkan aktivasi sampai pengguna memilih **Aktifkan kembali**. Saat status tak diketahui, baca ulang sekali tanpa mengubah izin. |
+| Layanan aktif tetapi terputus | Beri Android waktu untuk menyambung sendiri. Bila opsi otomatis aktif, jalankan satu siklus pemulihan bersama melalui Shizuku yang sudah diizinkan: tulis ulang daftar layanan aktif agar Android membangun sambungan baru. Selama itu kartu dan sentuhan manual tetap berfungsi. |
+| Layanan dimatikan, persetujuan dicabut, atau status tak bisa dipastikan | Hentikan operasi terkait. Bila opsi otomatis dan persetujuan masih aktif, aktifkan lagi layanan yang hilang dari daftar Android lewat Shizuku. Bila opsi otomatis mati atau persetujuan dicabut, tunggu pengguna. Saat status tak diketahui, baca ulang sekali tanpa mengubah izin. |
 | Shizuku berhenti atau otorisasinya dicabut | Hentikan percobaan lewat Shizuku. Tampilkan **Jalankan Shizuku** atau **Izinkan Shizuku** sesuai penyebabnya. Lepaskan VD yang kehilangan pengendali. Koneksi Aksesibilitas yang masih sah di layar utama tetap dapat digunakan. |
 | HP baru menyala atau aplikasi diperbarui | Periksa lagi saat proses utama berjalan setelah perangkat dibuka dan Shizuku tersedia. Jika Shizuku perlu dijalankan ulang, tunggu pengguna menjalankannya. Jangan melanjutkan tugas lama yang sudah dibatalkan. |
-| Pemulihan gagal | Sampaikan alasan terakhir, jumlah percobaan dan tindakan **Coba lagi**. Hentikan pengulangan sampai layanan benar-benar tersambung atau pengguna meminta percobaan baru. |
+| Pemulihan gagal | Sampaikan alasan terakhir, jumlah percobaan dan tindakan **Coba lagi**. Bila pemulaian ulang paket dijalankan, pengguna membuka Zafiro lagi dan siklus baru dimulai. Hentikan pengulangan sampai layanan benar-benar tersambung atau pengguna meminta percobaan baru. |
 
-Android tidak memberi tahu penyebab hilangnya layanan dari daftar aktif lewat pengamatan yang dipakai Zafiro. Mika juga mencoba mengaktifkan layanan yang hilang dari daftar. Rancangan ini meminta satu ketukan untuk kondisi tersebut agar keputusan mematikan layanan di Android tetap berlaku. Pada perangkat yang membatasi aktivasi, pengguna menyelesaikannya melalui Setelan Android.
+Android tidak selalu memberi tahu penyebab hilangnya layanan dari daftar aktif. Mika juga mencoba mengaktifkan layanan yang hilang dari daftar. Bila opsi otomatis menyala, persetujuan masih ada, perangkat tidak terkunci dan Shizuku sudah diizinkan, Zafiro mengaktifkan lagi layanan tersebut lewat Shizuku. Bila salah satu syarat tidak terpenuhi, aktivasi menunggu pengguna agar keputusan mematikan layanan di Android tetap berlaku. Pada perangkat yang membatasi aktivasi, pengguna menyelesaikannya melalui Setelan Android.
 
 ### Waktu tunggu bersama
 
@@ -70,6 +70,7 @@ Gunakan satu koordinator di proses utama untuk layar fisik dan semua VD. Waktu d
 | --- | --- |
 | Sambung kembali secara alami | 3 detik sebelum upaya pemulihan. Segera selesai bila layanan kembali. |
 | Pemulihan aktif | Maksimal 2 percobaan per gangguan, tunggu koneksi hingga 8 detik per percobaan, jeda 5 detik sebelum percobaan kedua. Periksa ulang kelayakan sebelum setiap percobaan. |
+| Pemulihan terakhir | Bila layanan terdaftar tetapi Android tidak pernah menyambungkannya setelah kedua percobaan, jalankan satu kali pemulaian ulang paket lewat Shizuku agar sambungan mati dibuang, lalu daftarkan layanan lagi. |
 | Penantian tugas | Tunggu biasa hingga 5 detik. Perpanjang hanya selama pemulihan benar-benar berjalan. Batas total 29 detik termasuk waktu yang sudah lewat, komunikasi Shizuku dan jeda. Tenggat tugas yang lebih pendek tetap berlaku. |
 | Penghentian | Penolakan, pencabutan, perangkat terkunci, tugas terakhir dibatalkan atau target berpindah menghentikan pekerjaan yang tak lagi berlaku. Gangguan yang sama tidak mendapat anggaran baru karena pergantian halaman atau panggilan tool berulang. |
 
@@ -77,7 +78,7 @@ Pemicu yang relevan adalah pilihan aktivasi pengguna, permintaan agen yang memer
 
 ### Bukti bahwa pemulihan bekerja
 
-Uji lebih dulu pada satu perangkat dengan Shizuku yang sudah diizinkan. Pisahkan permintaan **aktivasi pertama** dari permintaan **sambungkan ulang** untuk layanan yang masih aktif. Android yang mengikat instans layanan. Jika perangkat tidak menyediakan cara untuk meminta penyambungan ulang tanpa mencabut izin, akhiri upaya aktif pada perangkat itu dan tampilkan pilihan manual saat penantian berakhir. Jangan menghitung pemeriksaan status berulang sebagai upaya pemulihan.
+Uji lebih dulu pada satu perangkat dengan Shizuku yang sudah diizinkan. Pisahkan permintaan **aktivasi pertama** dari permintaan **sambungkan ulang** untuk layanan yang masih aktif. Android yang mengikat instans layanan. Sambung ulang memakai penulisan ulang daftar layanan aktif, bukan mengubah status komponen paket, karena perubahan status komponen meninggalkan sambungan mati. Jika perangkat tidak menyediakan cara untuk meminta penyambungan ulang, akhiri upaya aktif dan andalkan pemulaian ulang paket sebagai langkah terakhir. Jangan menghitung pemeriksaan status berulang sebagai upaya pemulihan.
 
 | Hasil yang dicatat | Bukti minimum |
 | --- | --- |

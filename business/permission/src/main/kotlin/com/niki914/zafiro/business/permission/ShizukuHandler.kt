@@ -3,13 +3,11 @@ package com.niki914.zafiro.business.permission
 import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Build
 import android.provider.Settings
 import com.niki914.logging.Logger
 import com.niki914.shizuku.ShizukuClient
-import com.niki914.zafiro.api.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
@@ -98,12 +96,7 @@ internal class ShizukuHandler(
     suspend fun requestAccessibilityConnection(activate: Boolean): PermissionState = withContext(Dispatchers.IO) {
         val service = accessibilityService ?: return@withContext PermissionState.UNAVAILABLE
         fun eligible() = client.isAuthorized && context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
-        suspend fun execute(command: String): ShellOutcome? {
-            currentCoroutineContext().ensureActive()
-            if (!eligible()) return null
-            val result = client.exec(command, 1_500L)
-            return ShellOutcome(exitCode = result.exitCode, stdout = result.stdout)
-        }
+        suspend fun execute(command: String): ShellOutcome? = shell(command, 5_000L)
         if (!eligible()) return@withContext PermissionState.UNAVAILABLE
         val current = status(Permission.ACCESSIBILITY)
         if (current != PermissionState.GRANTED) {
@@ -115,21 +108,40 @@ internal class ShizukuHandler(
 
         val enabled = ShellGrants.enabledServices(::execute) ?: return@withContext PermissionState.FAILED
         if (enabled.none { ComponentName.unflattenFromString(it) == service }) return@withContext PermissionState.DENIED_BY_USER
-        // Package changes make Android rescan services. Both states keep this manifest-enabled service enabled.
-        val pm = context.packageManager
-        val target = when (pm.getComponentEnabledSetting(service)) {
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-            else -> return@withContext PermissionState.UNAVAILABLE
-        }
         currentCoroutineContext().ensureActive()
         if (!eligible() || status(Permission.ACCESSIBILITY) != PermissionState.GRANTED) {
             return@withContext PermissionState.DENIED_BY_USER
         }
-        runCatchingCancellable {
-            pm.setComponentEnabledSetting(service, target, PackageManager.DONT_KILL_APP)
-            status(Permission.ACCESSIBILITY)
-        }.getOrDefault(PermissionState.UNAVAILABLE)
+        ShellGrants.reapply(::execute, service) { status(Permission.ACCESSIBILITY) }
+    }
+
+    // WHY: a stale system binding survives settings rewrites, so only stopping the package clears the dead connection.
+    suspend fun restartAccessibility(): Boolean = withContext(Dispatchers.IO) {
+        val service = accessibilityService ?: return@withContext false
+        if (!client.isAuthorized) return@withContext false
+        val enabled = ShellGrants.enabledServices { shell(it, 1_500L) } ?: return@withContext false
+        if (enabled.none { ComponentName.unflattenFromString(it) == service }) return@withContext false
+        // WHY: a binding that keeps failing must not turn the restart into an endless restart loop.
+        val prefs = context.getSharedPreferences(RESTART_PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong(RESTART_KEY, 0L) < RESTART_COOLDOWN_MILLIS) return@withContext false
+        if (!prefs.edit().putLong(RESTART_KEY, now).commit()) return@withContext false
+        val merged = (enabled.filterNot { ComponentName.unflattenFromString(it) == service } + service.flattenToShortString())
+            .joinToString(":").replace("'", "'\\''")
+        // WHY: the package kill terminates this process, so the shell re-registers the service after Android drops the binding.
+        val command = "am force-stop $packageName; sleep 3;" +
+                " settings put secure enabled_accessibility_services '$merged';" +
+                " settings put secure accessibility_enabled 1"
+        shell(command, EXEC_TIMEOUT_MILLIS)
+        true
+    }
+
+    private suspend fun shell(command: String, timeout: Long): ShellOutcome? {
+        currentCoroutineContext().ensureActive()
+        if (!client.isAuthorized) return null
+        if (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) return null
+        val result = client.exec(command, timeout)
+        return ShellOutcome(exitCode = result.exitCode, stdout = result.stdout)
     }
 
     private suspend fun run(command: String): ShellOutcome? {
@@ -154,5 +166,8 @@ internal class ShizukuHandler(
         const val AUTH_TIMEOUT_MILLIS = 30_000L
         const val BINDER_TIMEOUT_MILLIS = 8_000L
         const val EXEC_TIMEOUT_MILLIS = 10_000L
+        private const val RESTART_PREFS = "screen_access_recovery"
+        private const val RESTART_KEY = "accessibility_restarted_at"
+        private const val RESTART_COOLDOWN_MILLIS = 10 * 60_000L
     }
 }

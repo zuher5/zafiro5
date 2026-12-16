@@ -62,6 +62,7 @@ internal class AccessibilityReadiness(
     private val changes: StateFlow<Long>,
     private val status: () -> ScreenAccessStatus,
     private val request: suspend (activate: Boolean) -> PermissionState,
+    private val restart: suspend () -> Boolean,
     private val now: () -> Long,
 ) {
     private val progress = MutableStateFlow(RecoveryState())
@@ -197,6 +198,13 @@ internal class AccessibilityReadiness(
             } else if (accepted != GRANTED) {
                 return "SERVICE_NOT_CONNECTED"
             }
+        }
+        val last = status()
+        failure(last)?.let { return it }
+        // WHY: an enabled service that never binds means the system kept a dead connection, which only a restart clears.
+        if (!last.ready && last.accessibility == GRANTED) {
+            progress.value = progress.value.copy(phase = RecoveryPhase.Requesting)
+            restart()
         }
         return "SERVICE_NOT_CONNECTED"
     }

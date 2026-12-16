@@ -93,6 +93,26 @@ internal object ShellGrants {
         }
     }
 
+    // WHY: Android only rebuilds an accessibility connection when the enabled list changes; component-state toggles leave the old binding behind.
+    suspend fun reapply(
+        run: suspend (String) -> ShellOutcome?,
+        service: ComponentName,
+        verify: () -> PermissionState,
+    ): PermissionState {
+        val entries = enabledServices(run) ?: return PermissionState.FAILED
+        val others = entries.filterNot { ComponentName.unflattenFromString(it) == service }
+        val merged = (others + service.flattenToShortString()).joinToString(":").replace("'", "'\\''")
+        val command = if (others.isEmpty()) {
+            "$settings delete secure enabled_accessibility_services"
+        } else {
+            "$settings put secure enabled_accessibility_services '${others.joinToString(":").replace("'", "'\\''")}'"
+        }
+        val rescan = "$command; sleep 1; $settings put secure enabled_accessibility_services '$merged';" +
+                " $settings put secure accessibility_enabled 1"
+        if (run(rescan)?.isSuccess != true) return PermissionState.FAILED
+        return verify()
+    }
+
     private suspend fun grantAccessibility(
         run: suspend (String) -> ShellOutcome?,
         service: ComponentName,

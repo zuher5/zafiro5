@@ -22,6 +22,8 @@ interface PermissionManager {
 
     suspend fun requestAccessibilityConnection(activate: Boolean): PermissionState = PermissionState.UNAVAILABLE
 
+    suspend fun restartAccessibilityConnection(): Boolean = false
+
     suspend fun exec(command: String): ShellOutcome = ShellOutcome(exitCode = null)
 }
 
@@ -62,6 +64,9 @@ class PermissionManagerImpl(
 
     override suspend fun requestAccessibilityConnection(activate: Boolean) =
         shizuku.requestAccessibilityConnection(activate)
+
+    override suspend fun restartAccessibilityConnection() =
+        shizuku.restartAccessibility()
 
     override suspend fun request(permission: Permission): PermissionResult =
         engine.request(permission, defaultChain(permission))
