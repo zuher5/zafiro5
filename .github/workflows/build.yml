@@ -102,7 +102,7 @@ jobs:
               PhoneScreenAccessTest ScreenLeaseTest VirtualDisplayTouchMappingTest'''.split())
           for report in Path('.').glob('**/build/test-results/*/TEST-*.xml'):
               suite = ET.parse(report).getroot()
-              name = suite.attrib['name'].split('.')[-1]
+              name = suite.attrib['name'].split('.')[-1].split('[')[0]
               count = int(suite.attrib['tests']) - int(suite.attrib.get('skipped', 0))
               print(f'{name}: {count} executed')
               if count > 0:
