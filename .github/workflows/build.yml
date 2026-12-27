@@ -53,6 +53,7 @@ jobs:
       - name: Check providers, screen permissions and service recovery
         run: >-
           ./gradlew :app:testDebugUnitTest
+          --tests 'com.niki914.zafiro.app.ui.model.home.HomeChatViewModelSteeringTest'
           --tests 'com.niki914.zafiro.app.ui.model.ProviderSpecTest'
           --tests 'com.niki914.zafiro.app.ui.model.OnboardingPreferencesViewModelTest'
           --tests 'com.niki914.zafiro.app.screen.PhoneScreenAccessTest'
@@ -69,13 +70,45 @@ jobs:
           --tests 'com.niki914.zafiro.business.permission.PermissionEngineTest'
           --tests 'com.niki914.zafiro.business.permission.ShellGrantsTest'
           :agent-runtime:testDebugUnitTest
+          --tests 'com.niki914.zafiro.chat.SteeringInjectionHookTest'
+          --tests 'com.niki914.zafiro.chat.TerminalSessionPoolExecuteOnceTest'
           --tests 'com.niki914.zafiro.chat.CodeModeIntegrationTest.screenFailureKeepsItsCodeWhenTheToolReturnsAPayload'
           --tests 'com.niki914.zafiro.chat.CodeModeIntegrationTest.catalogAdapterAndBridge_propagatesTenantContext_andRejectsImages'
           --tests 'com.niki914.zafiro.chat.agentic.buildin.impl.ScreenToolsTest'
+          :business:agent:testDebugUnitTest
+          --tests 'com.niki914.zafiro.business.agent.AgentSteeringTest'
+          :xposed-runtime:testDebugUnitTest
+          --tests 'com.niki914.xposed.runtime.dynamic.DeferredHookManagerTest'
+          --tests 'com.niki914.xposed.runtime.dynamic.DynamicHookHelpersTest'
           :accessibility:testDebugUnitTest
           --tests 'com.niki914.zafiro.accessibility.port.A11yDisplayPortTest'
           --tests 'com.niki914.zafiro.accessibility.port.A11yDisplayScreenTest'
           --no-daemon --stacktrace
+
+      - name: Check multiplatform API, protocols and terminal
+        run: ./gradlew :business:api:jvmTest :libs:okia:jvmTest :libs:libterm-core:jvmTest --no-daemon --stacktrace
+
+      - name: Verify required test suites ran
+        shell: python
+        run: |
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          required = set('''HomeChatViewModelSteeringTest AgentSteeringTest SteeringInjectionHookTest
+              TerminalSessionPoolExecuteOnceTest DeferredHookManagerTest DynamicHookHelpersTest
+              SteeringMessageTest RealAgentLoopToolLoopTest AnthropicMessagesProtocolTest
+              OpenAIChatCompletionProtocolTest OpenAIResponsesProtocolTest SessionCodecTest
+              TerminalSessionTest TerminalManagerTest TerminalBytesTest AccessibilityReadinessTest
+              PhoneScreenAccessTest ScreenLeaseTest VirtualDisplayTouchMappingTest'''.split())
+          for report in Path('.').glob('**/build/test-results/*/TEST-*.xml'):
+              suite = ET.parse(report).getroot()
+              name = suite.attrib['name'].split('.')[-1]
+              count = int(suite.attrib['tests']) - int(suite.attrib.get('skipped', 0))
+              print(f'{name}: {count} executed')
+              if count > 0:
+                  required.discard(name)
+          if required:
+              raise SystemExit(f'Missing test suites: {sorted(required)}')
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

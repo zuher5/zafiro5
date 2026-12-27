@@ -10,6 +10,7 @@ import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.model.SteeringMessage
 import com.niki914.zafiro.api.model.TurnOutcome
+import com.niki914.zafiro.app.screen.ScreenAccessMonitor
 import com.niki914.zafiro.app.ui.model.MainDispatcherRule
 import com.niki914.zafiro.business.agent.turnIdAt
 import com.niki914.zafiro.service.ServiceRegistry
@@ -35,6 +36,30 @@ class HomeChatViewModelSteeringTest {
     @After
     fun tearDown() {
         ServiceRegistry.clearForTest()
+    }
+
+    @Test
+    fun screenAccessFailureKeepsQueuedSteeringAndUndoPreservesTheFailure() = runTest {
+        val f = fixture()
+        val owner = "screen-session"
+        f.agent.mutableConversation.value = Conversation(id = ConversationId(owner))
+        f.agent.mutableStatus.value = AgentState.Generating("working")
+        advanceUntilIdle()
+        f.vm.sendIntent(HomeChatIntent.InputChanged("pause here"))
+        f.vm.sendIntent(HomeChatIntent.Send)
+        advanceUntilIdle()
+
+        try {
+            ScreenAccessMonitor.report(owner, "disconnected")
+            advanceUntilIdle()
+            assertEquals("pause here", f.vm.uiStateFlow.value.pendingSteering?.text)
+            f.vm.sendIntent(HomeChatIntent.UndoSteering)
+            advanceUntilIdle()
+            assertEquals("pause here", f.vm.uiStateFlow.value.input)
+            assertEquals("disconnected", f.vm.uiStateFlow.value.screenFeedback?.error)
+        } finally {
+            ScreenAccessMonitor.forget(owner)
+        }
     }
 
     @Test
