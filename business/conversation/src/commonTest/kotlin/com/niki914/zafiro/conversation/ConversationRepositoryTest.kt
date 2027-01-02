@@ -1,4 +1,5 @@
 // WHY: 保护：ConversationRepository 的跨端核心行为（分支组折叠与删除隔离、Fork/Regenerate/Rewind 截断与前缀防叠、全文搜索、孤儿图片引用与宽限期清理）——删掉后分支误删、前缀叠写、搜索误命中 JSON 键或误删在用图片会漏到用户端
+// githooks:ignore-file file-token-limit
 package com.niki914.zafiro.conversation
 
 import com.niki914.logging.Backend

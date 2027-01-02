@@ -17,6 +17,7 @@ import com.niki914.okia.tooling.ToolExecutor
 import com.niki914.okia.tooling.ToolKind
 import com.niki914.zafiro.chat.agentic.AgentTenantContext
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
+import com.niki914.zafiro.chat.agentic.buildin.TextToolResultCodec
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -94,6 +95,28 @@ class CodeModeRuntimeCoreTest {
             threw = true
         }
         assertTrue(threw)
+    }
+
+    // WHY: 保护：屏幕工具以 payload 形式返回失败时，错误码（如 ACTION_UNVERIFIED）不能在 CodeMode 桥接中丢失，避免上层按普通文本错误处理而重复执行动作。
+    @Test
+    fun screenFailureKeepsItsCodeWhenTheToolReturnsAPayload() = runTest {
+        val registry = DefaultToolRegistry()
+        registry.register(
+            ToolDescriptor(name = "screen_operation", description = "screen", kind = ToolKind.Local),
+            object : ToolExecutor {
+                override suspend fun execute(call: ToolCallContext): ToolCallOutcome {
+                    val result = TextToolResult.failure("ACTION_UNVERIFIED", "Interrupted", "Observe again")
+                    return ToolCallOutcome.Failure(message = "Interrupted", content = TextToolResultCodec.encode(result))
+                }
+
+                override fun onInterrupt(call: ToolCallContext) = ToolCallOutcome.Interrupted("stopped")
+            },
+        )
+        val tool = CodeModeToolCatalogAdapter.build(registry, { false }, null).tools.single()
+        val error = runCatching {
+            tool.execute(JsonObject(emptyMap()), CodeModeToolContext("screen_operation", 1))
+        }.exceptionOrNull() as CodeModeToolException
+        assertTrue(error.message.orEmpty().contains("ACTION_UNVERIFIED"))
     }
 
     @Test

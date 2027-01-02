@@ -64,19 +64,16 @@ jobs:
           --tests 'com.niki914.zafiro.backup.BackupApplyTest.onboardingInTheFileReplacesLocal'
           --tests 'com.niki914.zafiro.backup.BackupArchiveTest.onboardingIsExportedAndOtherDeviceFlagsStayOut'
           --tests 'com.niki914.zafiro.app.util.PermissionEntryGuardTest'
+          --tests 'com.niki914.zafiro.app.screen.VirtualDisplayOverlayGeometryTest'
+          --tests 'com.niki914.zafiro.runtime.service.AgentRuntimeServiceAuthTest'
           :libs:shizuku:testDebugUnitTest
           --tests 'com.niki914.shizuku.display.VirtualDisplayControllerPrepareTest'
           :business:permission:testDebugUnitTest
           --tests 'com.niki914.zafiro.business.permission.PermissionEngineTest'
           --tests 'com.niki914.zafiro.business.permission.ShellGrantsTest'
           :agent-runtime:testDebugUnitTest
-          --tests 'com.niki914.zafiro.chat.SteeringInjectionHookTest'
           --tests 'com.niki914.zafiro.chat.TerminalSessionPoolExecuteOnceTest'
-          --tests 'com.niki914.zafiro.chat.CodeModeIntegrationTest.screenFailureKeepsItsCodeWhenTheToolReturnsAPayload'
-          --tests 'com.niki914.zafiro.chat.CodeModeIntegrationTest.catalogAdapterAndBridge_propagatesTenantContext_andRejectsImages'
           --tests 'com.niki914.zafiro.chat.agentic.buildin.impl.ScreenToolsTest'
-          :business:agent:testDebugUnitTest
-          --tests 'com.niki914.zafiro.business.agent.AgentSteeringTest'
           :xposed-runtime:testDebugUnitTest
           --tests 'com.niki914.xposed.runtime.dynamic.DeferredHookManagerTest'
           --tests 'com.niki914.xposed.runtime.dynamic.DynamicHookHelpersTest'
@@ -86,7 +83,11 @@ jobs:
           --no-daemon --stacktrace
 
       - name: Check multiplatform API, protocols and terminal
-        run: ./gradlew :business:api:jvmTest :libs:okia:jvmTest :libs:libterm-core:jvmTest --no-daemon --stacktrace
+        run: >-
+          ./gradlew :business:api:jvmTest :business:conversation:jvmTest
+          :business:agent:jvmTest :agent-runtime-core:jvmTest :store:jvmTest
+          :libs:codemode:jvmTest :libs:okia:jvmTest :libs:libterm-core:jvmTest
+          --no-daemon --stacktrace
 
       - name: Verify required test suites ran
         shell: python
@@ -99,7 +100,9 @@ jobs:
               SteeringMessageTest RealAgentLoopToolLoopTest AnthropicMessagesProtocolTest
               OpenAIChatCompletionProtocolTest OpenAIResponsesProtocolTest SessionCodecTest
               TerminalSessionTest TerminalManagerTest TerminalBytesTest AccessibilityReadinessTest
-              PhoneScreenAccessTest ScreenLeaseTest VirtualDisplayTouchMappingTest'''.split())
+              PhoneScreenAccessTest ScreenLeaseTest VirtualDisplayTouchMappingTest
+              ConversationRepositoryTest CodeModeRuntimeCoreTest CodeModeExposureTest
+              AgentRuntimeServiceAuthTest VirtualDisplayOverlayGeometryTest'''.split())
           for report in Path('.').glob('**/build/test-results/*/TEST-*.xml'):
               suite = ET.parse(report).getroot()
               name = suite.attrib['name'].split('.')[-1].split('[')[0]
