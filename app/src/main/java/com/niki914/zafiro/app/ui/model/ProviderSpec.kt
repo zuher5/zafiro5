@@ -218,13 +218,15 @@ private data object OpenCodeSpec : ProviderSpec {
 }
 
 private data object KiloFreeSpec : ProviderSpec {
-    override val id: String = "kilo-free"
-    override val brandName: String = "KiloCode Free"
-    override val officialEndpoint: String = "https://api.kilo.ai/api/gateway/chat/completions"
-    override val exampleModelId: String = "kilo-auto/free"
+    override val preset: LlmProviderPreset = LlmProviderPreset(
+        id = "kilo-free",
+        brandName = "KiloCode Free",
+        officialEndpoint = "https://api.kilo.ai/api/gateway/chat/completions",
+        exampleModelId = "kilo-auto/free",
+        allowsCustomEndpointInNewConfig = true,
+        defaultProtocol = "openai-chat-completions",
+    )
     override val summaryRes: Int = R.string.ui_provider_kilo_free_summary
-    override val allowsCustomEndpointInNewConfig: Boolean = true
-    override val defaultProtocol: String = "openai-chat-completions"
     override val allowsEmptyApiKey: Boolean = true
     override val iconRes: Int = R.drawable.kilo
     override val tintIcon: Boolean = false
@@ -234,13 +236,15 @@ private data object KiloFreeSpec : ProviderSpec {
 }
 
 private data object OpenCodePIProxySpec : ProviderSpec {
-    override val id: String = "opencode-pi"
-    override val brandName: String = "OpenCode PI"
-    override val officialEndpoint: String = "http://127.0.0.1:18080/v1/chat/completions"
-    override val exampleModelId: String = "deepseek-v4.1-flash-free"
+    override val preset: LlmProviderPreset = LlmProviderPreset(
+        id = "opencode-pi",
+        brandName = "OpenCode PI",
+        officialEndpoint = "http://127.0.0.1:18080/v1/chat/completions",
+        exampleModelId = "deepseek-v4.1-flash-free",
+        allowsCustomEndpointInNewConfig = true,
+        defaultProtocol = "openai-chat-completions",
+    )
     override val summaryRes: Int = R.string.ui_provider_opencode_pi_summary
-    override val allowsCustomEndpointInNewConfig: Boolean = true
-    override val defaultProtocol: String = "openai-chat-completions"
     override val allowsEmptyApiKey: Boolean = true
     override val iconRes: Int = R.drawable.opencode_pi
     override val tintIcon: Boolean = false
