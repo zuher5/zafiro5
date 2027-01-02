@@ -3,10 +3,12 @@ package com.niki914.zafiro.repo
 
 import android.content.Context
 import com.niki914.logging.Logger
+import com.niki914.store.SeedTexts
 import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.xposed.api.util.ContextProvider
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.chat.agentic.ToolExecutionPreflight
+import com.niki914.zafiro.chat.AndroidBuiltinTools
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.chat.agentic.python.CustomPyToolHarness
 import com.niki914.zafiro.chat.agentic.python.PyRuntime
@@ -213,7 +215,7 @@ object XRepo {
                 context,
                 StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID,
                 MemorySettingsCodec.encodeMemories(
-                    LocalSettingsDefaults.defaultMemories(context),
+                    SeedTexts.defaultMemories,
                     System.currentTimeMillis()
                 ),
             )
@@ -1590,20 +1592,6 @@ class QuickPromptApi internal constructor(
     }
 }
 
-data class RuntimeQuickPrompt(
-    val name: String,
-    val prompt: String,
-    val enabled: Boolean = true,
-)
-
-data class RuntimeTextAction(
-    val name: String,
-    val prompt: String,
-    val enabled: Boolean = true,
-    val requiresScreenshot: Boolean = false,
-    val runInBackground: Boolean = false,
-)
-
 class McpServiceApi internal constructor(
     private val repo: XRepo,
 ) {
@@ -1663,7 +1651,7 @@ class CustomPyToolApi internal constructor(
     private val preflight: ToolExecutionPreflight = ToolExecutionPreflight(
         listExecutionRules = { repo.executionRules.list() },
     ),
-    private val builtinToolRegistry: BuiltinToolRegistry = BuiltinToolRegistry.default(),
+    private val builtinToolRegistry: BuiltinToolRegistry = AndroidBuiltinTools.registry(),
 ) {
     suspend fun list(): List<CustomPyTool> {
         return ToolSettingsCodec.parseCustomPyTools(repo.readJson(StoreDescriptorRegistry.TOOLS_PY_ID))
@@ -1799,7 +1787,7 @@ data class CustomPyToolIntrospection(
 
 class BuiltinToolApi internal constructor(
     private val repo: XRepo,
-    private val registry: BuiltinToolRegistry = BuiltinToolRegistry.default(),
+    private val registry: BuiltinToolRegistry = AndroidBuiltinTools.registry(),
 ) {
     suspend fun list(): List<BuiltinToolSetting> {
         val flags = ToolSettingsCodec.parseBuiltinEnabled(

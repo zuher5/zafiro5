@@ -1,3 +1,4 @@
+// githooks:ignore-file file-token-limit
 package com.niki914.okia.protocol
 
 import com.niki914.okia.ImageLoader
@@ -23,10 +24,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class OpenAIChatCompletionProtocolTest {
 
@@ -709,7 +710,7 @@ class OpenAIChatCompletionProtocolTest {
     }
 
     private fun loaderOf(vararg missing: String) = ImageLoader { path ->
-        if (path in missing) null else path.toByteArray()
+        if (path in missing) null else path.encodeToByteArray()
     }
 
     @Test
@@ -766,6 +767,41 @@ class OpenAIChatCompletionProtocolTest {
         assertTrue(
             messages[0]["content"]!!.jsonPrimitive.content.contains("[image omitted")
         )
+    }
+
+    @Test
+    fun parallelToolResultsEmitTrailingUserImageAfterAllToolMessages() = runBlocking {
+        val request = protocol.buildRequest(
+            snapshot().copy(supportsImages = true, imageLoader = loaderOf()),
+            listOf(
+                assistant(
+                    listOf(
+                        ContentBlock.ToolCall("c1", "screen_operation", "{}"),
+                        ContentBlock.ToolCall("c2", "screenshot", "{}"),
+                        ContentBlock.ToolCall("c3", "shell", "{}")
+                    )
+                ),
+                toolResult("c1", ToolCallOutcome.Success("ok")),
+                toolResult(
+                    "c2",
+                    ToolCallOutcome.Success(
+                        "captured",
+                        images = listOf(ContentBlock.Image("/shot.jpg", "image/jpeg"))
+                    )
+                ),
+                toolResult("c3", ToolCallOutcome.Success("done"))
+            )
+        )
+        val messages = messagesOf(request)
+        assertEquals(
+            listOf("assistant", "tool", "tool", "tool", "user"),
+            messages.map { it["role"]!!.jsonPrimitive.content }
+        )
+        assertEquals(
+            listOf("c1", "c2", "c3"),
+            messages.subList(1, 4).map { it["tool_call_id"]!!.jsonPrimitive.content }
+        )
+        assertEquals(2, messages.last()["content"]!!.jsonArray.size)
     }
 
     @Test
